@@ -33,6 +33,7 @@ export function drawFrame(ctx, game) {
 
   drawFloor(ctx);
   drawTopWall(ctx, game);
+  drawSconces(ctx, game);
   drawBottomWall(ctx);
   drawFloorShade(ctx);
   drawProps(ctx, game);
@@ -75,6 +76,45 @@ function drawTopWall(ctx, game) {
   ctx.drawImage(images[key], 0, 0, VIEW.width, ROOM.wallTop);
 }
 
+// Wall variant 1 has two empty iron cradles. Lighting them in code keeps the
+// flame animated without a sheet, and gives the room a moving light source.
+const SCONCES = [96, 264];
+const FLAME_ROWS = [7, 7, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1];
+
+function drawSconces(ctx, game) {
+  const key = TOP_WALL_KEYS[(game.room - 1) % TOP_WALL_KEYS.length];
+  if (key !== 'topWall1') return;
+
+  for (let index = 0; index < SCONCES.length; index += 1) {
+    const cx = SCONCES[index];
+    const wobble = Math.sin(game.time * 7.3 + index * 2.4) + Math.sin(game.time * 17.1 + index) * 0.5;
+    const baseY = 84;
+
+    // A soft pool of light on the wall is what makes a 7px flame read as fire.
+    const glow = ctx.createRadialGradient(cx, baseY - 8, 2, cx, baseY - 8, 46);
+    glow.addColorStop(0, 'rgba(255, 178, 92, 0.32)');
+    glow.addColorStop(0.5, 'rgba(255, 150, 70, 0.11)');
+    glow.addColorStop(1, 'rgba(255, 150, 70, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 46, baseY - 54, 92, 92);
+
+    // The flame is drawn as pixel rows, so it belongs to the wall art rather
+    // than floating on top of it as a smooth vector blob.
+    for (let i = 0; i < FLAME_ROWS.length; i += 1) {
+      const w = FLAME_ROWS[i];
+      const lean = (wobble * i) / FLAME_ROWS.length;
+      const x = Math.round(cx - w / 2 + lean);
+      const y = baseY - 1 - i;
+      ctx.fillStyle = i < 3 ? '#ffd88a' : i < 7 ? '#f0a04a' : '#c04a30';
+      ctx.fillRect(x, y, w, 1);
+    }
+
+    // Hot core, right at the wick.
+    ctx.fillStyle = '#fff3d2';
+    ctx.fillRect(cx - 1, baseY - 4, 3, 3);
+  }
+}
+
 function drawBottomWall(ctx) {
   ctx.drawImage(images.bottomWall, 0, ROOM.wallBottom, VIEW.width, VIEW.height - ROOM.wallBottom);
 }
@@ -94,7 +134,7 @@ function drawProps(ctx, game) {
     const slot = PROP_SLOTS[i];
     const image = images[PROP_POOL[(game.room * 3 + i * 5) % PROP_POOL.length]];
     if (!image) continue;
-    drawShadow(ctx, slot.x, slot.y, 26);
+    drawShadow(ctx, slot.x, slot.y + 2, 26);
     ctx.drawImage(image, Math.round(slot.x - 16), Math.round(slot.y - 16), 32, 32);
   }
 }

@@ -70,9 +70,31 @@ js/game.js        state, room loop, player, enemies, pickups, sound events
 js/render.js      canvas drawing: composed room, props, entities, effects
 js/hud.js         the only module that touches HUD ids
 js/main.js        boot and the fixed-timestep loop
-tools/            dependency-free art generators (player sheet, room set)
-assets/           art and audio, recovered from the 0.3.8 web snapshot
+tools/            dependency-free art and audio generators
+assets/           art and audio
 ```
+
+## Art pipeline
+
+Every image in the game is generated from source by a tool in `tools/`, with no
+dependencies and no third-party art. They all share `tools/pixel-kit.mjs`: an
+RGBA canvas, a 1px ink outline pass, a lit-top-left / shaded-bottom-right bevel,
+a hand-rolled PNG encoder and one palette borrowed from the knight's sheet. That
+is why the knight, the bat, the barrel and the wall are cut from the same stone.
+
+| Tool | Writes |
+| --- | --- |
+| `make-player-sheet.mjs` | the knight: 16×3 sheet of 32px frames |
+| `make-enemy-sheets.mjs` | bat, goblin and skeleton, in the same layout |
+| `make-room-art.mjs` | floor tiles, the three top walls, the bottom wall, the corridor |
+| `make-prop-art.mjs` | props, gold, the goblin arrow and the hit spark |
+| `make-title-art.mjs` | the start screen and both icons |
+| `make-audio.mjs` | the seamless dungeon ambience bed |
+
+Run any of them with `node tools/<name>.mjs`; the art tools take an optional
+`--preview <dir>` that writes scaled copies for eyeballing. The enemy and player
+sheets also print a per-frame report, because a walk cycle that drifts one frame
+up is invisible until it is moving.
 
 ## How the room is drawn
 
@@ -90,7 +112,23 @@ so the two have to agree.
 - `assets/walls/bottom/bottom-wall-clean.png` — the 360px base course
 
 The door, its glow and the edge shadow are drawn in code, so the room state does
-not depend on having separate open and closed artwork.
+not depend on having separate open and closed artwork. Wall variant 1 has two
+empty iron cradles, and the renderer lights them with a pixel flame and a soft
+pool of light that flickers on `game.time`.
+
+## Sound
+
+Effects are short samples, fired by name from `game.events`: the simulation
+never touches the audio context. A light swing occasionally lands heavy, and
+hits, kills and coins are pitched a little differently each time, so a fight
+does not sound like one sample on repeat.
+
+Underneath them runs `assets/audio/world/ambience-dungeon.wav`, a seamless
+20-second bed — a low drone, a soft air layer, water dripping and the occasional
+spit of a torch. It is synthesized by `node tools/make-audio.mjs`: every periodic
+partial divides the loop length exactly and the tail is folded back over the
+head, so it repeats without a click. It starts on the first tap, fades in, and
+sits well under the effects.
 
 `game.js` imports nothing and touches no browser API. It asks for sound by
 pushing event names onto `game.events`, and the loop drains them — which is what

@@ -64,14 +64,20 @@ const STEEL_SHADE = {
 };
 
 // A step darker than the walls, so the knight reads on top of the floor and
-// the wall still reads as a wall.
+// the wall still reads as a wall. Not far enough down to lose the pattern: the
+// floor is two thirds of the screen and it has to look like a place to walk.
 const FLOOR = {
-  hi: [110, 122, 146, 255],
-  lit: [84, 94, 116, 255],
-  mid: [58, 66, 84, 255],
-  dim: [44, 50, 66, 255],
-  deep: [32, 36, 50, 255],
+  hi: [116, 128, 152, 255],
+  lit: [92, 104, 128, 255],
+  mid: [68, 78, 98, 255],
+  dim: [52, 60, 76, 255],
+  deep: [38, 44, 58, 255],
 };
+
+// Mortar is not ink: a pure black grid at 16px spacing turns the floor into a
+// chequerboard. This is dark enough to read as a joint and light enough to
+// disappear at arm's length.
+const MORTAR = [30, 34, 48, 255];
 
 // The knight's tabard and cape, and the gold rim on its shield.
 const RED = {
@@ -90,11 +96,11 @@ const GOLD = {
 // A worn slab, one step darker across its whole ramp, so the floor has patchy
 // stones without breaking the palette.
 const FLOOR_WORN = {
-  hi: [92, 102, 124, 255],
-  lit: [68, 76, 96, 255],
-  mid: [44, 50, 66, 255],
-  dim: [34, 38, 52, 255],
-  deep: [26, 28, 40, 255],
+  hi: [98, 110, 132, 255],
+  lit: [76, 86, 106, 255],
+  mid: [54, 62, 80, 255],
+  dim: [42, 48, 62, 255],
+  deep: [30, 34, 46, 255],
 };
 
 const MOSS = [58, 82, 74, 255];
@@ -209,28 +215,28 @@ function flag(g, x, y, w, h, tone, rand) {
   g.rect(x, y, 1, h, tone.lit);
   g.rect(x, y + h - 1, w, 1, tone.deep);
   g.rect(x + w - 1, y, 1, h, tone.deep);
-  if (rand() < 0.5) g.px(x + 1, y + 1, tone.hi);
+  if (rand() < 0.28) g.px(x + 1, y + 1, tone.hi);
 
   // A chipped corner, cut out to the mortar so the slab reads as worn stone.
-  if (rand() < 0.55) {
+  if (rand() < 0.45) {
     const corner = Math.floor(rand() * 4);
     const size = 2 + Math.floor(rand() * 2);
     for (let j = 0; j < size; j += 1) {
       for (let i = 0; i < size - j; i += 1) {
         const px = corner === 0 || corner === 2 ? x + i : x + w - 1 - i;
         const py = corner < 2 ? y + j : y + h - 1 - j;
-        g.px(px, py, j === 0 && i === size - j - 1 ? tone.deep : INK);
+        g.px(px, py, j === 0 && i === size - j - 1 ? tone.deep : MORTAR);
       }
     }
   }
 
   // A hairline crack, jogging once so it does not read as a straight line.
-  if (rand() < 0.45) {
+  if (rand() < 0.32) {
     let cx = x + 3 + Math.floor(rand() * Math.max(1, w - 6));
     let cy = y + 3;
     const length = 3 + Math.floor(rand() * 4);
     for (let step = 0; step < length; step += 1) {
-      g.px(cx, cy + step, INK);
+      g.px(cx, cy + step, MORTAR);
       if (step === Math.floor(length / 2) && rand() < 0.7) cx += rand() < 0.5 ? -1 : 1;
     }
   }
@@ -239,10 +245,10 @@ function flag(g, x, y, w, h, tone, rand) {
 // Two rows and two columns of flagstone, with the interior joints wobbling.
 function floorCell(g, ox, oy, seed) {
   const rand = rng(seed);
-  g.rect(ox, oy, CELL, CELL, INK);
+  g.rect(ox, oy, CELL, CELL, MORTAR);
 
   // Now and then the floor was laid with one big slab instead of four.
-  if (rand() < 0.22) {
+  if (rand() < 0.14) {
     flag(g, ox + 1, oy + 1, CELL - 1, CELL - 1, rand() < 0.5 ? FLOOR_WORN : FLOOR, rand);
     return;
   }
@@ -691,7 +697,7 @@ console.log(`arch: ${openPixels} open pixels inside ${ARCH.half * 2}x${ARCH.floo
 
 const floor = floorSheet();
 let inkEdges = 0;
-for (let x = 0; x < CELL * FLOOR_COLS; x += 1) if (floor.get(x, 0)[0] === INK[0]) inkEdges += 1;
+for (let x = 0; x < CELL * FLOOR_COLS; x += 1) if (floor.get(x, 0)[0] === MORTAR[0]) inkEdges += 1;
 console.log(`floor: ${inkEdges}/${CELL * FLOOR_COLS} top-edge pixels are mortar (tiles must line up)`);
 
 // --- optional preview ------------------------------------------------------

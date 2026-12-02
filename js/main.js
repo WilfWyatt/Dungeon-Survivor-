@@ -2,7 +2,7 @@
 
 import { loadAssets } from './assets.js';
 import { initInput, input } from './input.js';
-import { loadAudio, play, unlockAudio } from './audio.js';
+import { loadAudio, play, startAmbience, unlockAudio } from './audio.js';
 import { game, resetRun, updateGame } from './game.js';
 import { drawFrame } from './render.js';
 import { hideBootOverlay, initHud, showBootError, syncHud } from './hud.js';
@@ -15,6 +15,9 @@ const ctx = canvas.getContext('2d', { alpha: false });
 
 let accumulator = 0;
 let lastTime = 0;
+// Footsteps are presentation, not simulation: the loop times them off the walk
+// so the player's boots land with the animation.
+let stepClock = 0;
 
 function drainEvents() {
   if (game.events.length === 0) return;
@@ -32,6 +35,16 @@ function frame(now) {
     updateGame(STEP, input);
     accumulator -= STEP;
     steps += 1;
+
+    if (game.started && !game.transition && game.player.moving) {
+      stepClock += STEP;
+      if (stepClock >= 0.33) {
+        stepClock = 0;
+        play('step', { gain: 0.3, rate: 0.92 + Math.random() * 0.16 });
+      }
+    } else {
+      stepClock = 0;
+    }
   }
 
   drainEvents();
@@ -70,6 +83,8 @@ async function boot() {
 
   const title = document.getElementById('title');
   document.getElementById('start').addEventListener('click', () => {
+    unlockAudio();
+    startAmbience();
     resetRun();
     title.classList.add('is-hidden');
   });

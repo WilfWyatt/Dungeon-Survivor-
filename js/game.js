@@ -659,6 +659,7 @@ function updateRoom(dt) {
       game.wave += 1;
       game.waveBreak = 0;
       spawnWave();
+      game.events.push('wave');
       showToast(`Wave ${game.wave} of ${waveTotal()}`);
     }
     return;
@@ -685,6 +686,8 @@ function updateTransition(dt) {
     transition.switched = true;
     game.room += 1;
     startRoom();
+    // The door you came through shuts behind you.
+    game.events.push('close');
     showToast(`Room ${game.room}`);
   }
 
