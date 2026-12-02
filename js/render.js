@@ -1,7 +1,7 @@
 // Canvas only. Reads the state, never writes to it.
 
 import { images } from './assets.js';
-import { DOOR, PLAYER, ROOM, VIEW } from './game.js';
+import { DIRECTION, DOOR, PLAYER, ROOM, VIEW } from './game.js';
 
 const SPRITE = 32;
 const TILE = 32;
@@ -12,10 +12,12 @@ const ARCH = { x: 158, y: 44, width: 44, height: 94 };
 
 const TOP_WALL_KEYS = ['topWall1', 'topWall2', 'topWall3'];
 
+// row 1 is the walk cycle. Bats keep a single direction block: their silhouette
+// is symmetric, so four facing blocks would only break the flap cycle.
 const ENEMY_SPRITES = {
-  goblin: { image: 'goblin', row: 1 },
-  bat: { image: 'bat', row: 0 },
-  skeleton: { image: 'skeleton', row: 1 },
+  goblin: { image: 'goblin', row: 1, directional: true },
+  bat: { image: 'bat', row: 1, directional: false },
+  skeleton: { image: 'skeleton', row: 1, directional: true },
 };
 
 // A slice of the corridor art centred on one lit passage. Fitting the whole
@@ -217,23 +219,17 @@ function drawShadow(ctx, x, y, size) {
   ctx.restore();
 }
 
-function drawSprite(ctx, image, frame, row, x, y, facing, size = SPRITE, alpha = 1) {
+function drawSprite(ctx, image, column, row, x, y, size = SPRITE, alpha = 1) {
   drawShadow(ctx, x, y, size);
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = false;
-  const top = Math.round(y - size / 2);
-  const sourceX = frame * SPRITE;
-  const sourceY = row * SPRITE;
-
-  if (facing < 0) {
-    ctx.translate(x, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(image, sourceX, sourceY, SPRITE, SPRITE, -size / 2, top, size, size);
-  } else {
-    ctx.drawImage(image, sourceX, sourceY, SPRITE, SPRITE, Math.round(x - size / 2), top, size, size);
-  }
+  ctx.drawImage(
+    image,
+    column * SPRITE, row * SPRITE, SPRITE, SPRITE,
+    Math.round(x - size / 2), Math.round(y - size / 2), size, size,
+  );
   ctx.restore();
 }
 
@@ -242,7 +238,8 @@ function drawEnemies(ctx, game) {
 
   for (const enemy of game.enemies) {
     const sprite = ENEMY_SPRITES[enemy.kind] || ENEMY_SPRITES.bat;
-    drawSprite(ctx, images[sprite.image], walkFrame, sprite.row, enemy.x, enemy.y, enemy.facing);
+    const direction = sprite.directional ? enemy.dir : 0;
+    drawSprite(ctx, images[sprite.image], direction * 4 + walkFrame, sprite.row, enemy.x, enemy.y);
 
     if (enemy.hurt > 0) {
       ctx.save();
@@ -259,15 +256,16 @@ function drawEnemies(ctx, game) {
 function drawPlayer(ctx, game) {
   const player = game.player;
   const frame = player.moving ? Math.floor(game.time * 8) % 4 : 0;
-  drawSprite(ctx, images.player, frame, player.moving ? 1 : 0, player.x, player.y, player.facing);
+  drawSprite(ctx, images.player, player.dir * 4 + frame, player.moving ? 1 : 0, player.x, player.y);
 
   if (player.swing > 0) {
     const progress = 1 - player.swing / PLAYER.attackDuration;
     const angle = -0.9 + progress * 1.8;
+    const flip = player.dir === DIRECTION.left ? -1 : 1;
     ctx.save();
     ctx.globalAlpha = 0.9;
     ctx.translate(player.x, player.y - 4);
-    ctx.rotate(angle * player.facing);
+    ctx.rotate(angle * flip);
     ctx.drawImage(images.slash, -24, -24, 48, 48);
     ctx.restore();
   }

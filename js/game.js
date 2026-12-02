@@ -3,6 +3,14 @@
 
 export const VIEW = { width: 360, height: 640 };
 
+// Sprite sheets hold four directions, four frames each, in this order.
+export const DIRECTION = { down: 0, up: 1, right: 2, left: 3 };
+
+function facingIndex(dx, dy) {
+  if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? DIRECTION.left : DIRECTION.right;
+  return dy < 0 ? DIRECTION.up : DIRECTION.down;
+}
+
 // Room geometry, shared with the renderer.
 export const ROOM = {
   wallTop: 138,
@@ -74,7 +82,7 @@ export const game = {
     y: SPAWN.y,
     hp: PLAYER.maxHp,
     maxHp: PLAYER.maxHp,
-    facing: 1,
+    dir: DIRECTION.down,
     moving: false,
     swing: 0,
     cooldown: 0,
@@ -112,7 +120,7 @@ function spawnEnemy(spec) {
     hurt: 0,
     cooldown: 0,
     phase: Math.random() * Math.PI * 2,
-    facing: 1,
+    dir: DIRECTION.down,
   };
 }
 
@@ -180,7 +188,7 @@ function updatePlayer(dt, input) {
   player.x += x * PLAYER.speed * dt;
   player.y += y * PLAYER.speed * dt;
   player.moving = Math.hypot(x, y) > 0.15;
-  if (Math.abs(x) > 0.05) player.facing = x < 0 ? -1 : 1;
+  if (player.moving) player.dir = facingIndex(x, y);
 
   const top = game.cleared ? DOOR.openTop : BOUNDS.top;
   player.x = clamp(player.x, BOUNDS.left, BOUNDS.right);
@@ -249,7 +257,7 @@ function updateEnemies(dt) {
     const distance = Math.hypot(dx, dy) || 1;
     const unitX = dx / distance;
     const unitY = dy / distance;
-    enemy.facing = unitX < 0 ? -1 : 1;
+    enemy.dir = facingIndex(dx, dy);
 
     if (enemy.kind === 'goblin') {
       moveGoblin(enemy, unitX, unitY, distance, dt);
