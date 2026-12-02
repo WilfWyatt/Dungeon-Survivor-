@@ -33,6 +33,10 @@ Each room is three waves, and the door only opens once the third is down:
 | 2 | 3 | 3 | 1 |
 | 3 | 4 | 3 | 3 |
 
+That table is room one. Every room after it adds one more body to each wave,
+rotating bat → goblin → skeleton, capped after six rooms so the deep floors do
+not balloon.
+
 There is a short pause between waves so an empty room registers before the next
 group walks in. Skeletons are worth two gold instead of one, and every third
 room adds 1 HP to everything.

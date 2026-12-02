@@ -56,8 +56,8 @@ body {
   position: absolute;
   inset: 0 0 auto 0;
   display: grid;
-  grid-template-columns: 1.4fr 1fr 0.6fr 0.55fr 0.6fr;
-  gap: 8px;
+  grid-template-columns: 1.6fr 1fr 0.55fr 0.5fr 0.55fr;
+  gap: 6px;
   padding: 9px 10px 16px;
   background: linear-gradient(180deg, #02090af2 40%, transparent);
   pointer-events: none;

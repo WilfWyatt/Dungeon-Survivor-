@@ -98,6 +98,11 @@ const WAVES = [
 
 const WAVE_ORDER = ['bat', 'goblin', 'skeleton'];
 
+// Rooms past the first get longer, not just tougher: one extra body per wave,
+// rotating through the kinds, and capped so the deep floors do not balloon.
+const WAVE_GROWTH = ['bat', 'goblin', 'skeleton'];
+const WAVE_GROWTH_CAP = 6;
+
 // A beat between waves, so an empty room registers before the next group walks
 // in rather than one wave flowing straight into the next.
 const WAVE_DELAY = 1.1;
@@ -119,8 +124,26 @@ const SPAWN_POINTS = [
   { x: 260, y: 420 },
 ];
 
+function waveTable() {
+  const extra = Math.min(game.room - 1, WAVE_GROWTH_CAP);
+  const table = WAVES.map((wave) => ({
+    bat: wave.bat,
+    goblin: wave.goblin,
+    skeleton: wave.skeleton,
+  }));
+
+  for (let room = 0; room < extra; room += 1) {
+    for (let index = 0; index < table.length; index += 1) {
+      const kind = WAVE_GROWTH[(room + index) % WAVE_GROWTH.length];
+      table[index][kind] += 1;
+    }
+  }
+
+  return table;
+}
+
 function spawnWave() {
-  const table = WAVES[Math.min(game.wave, WAVES.length) - 1];
+  const table = waveTable()[Math.min(game.wave, WAVES.length) - 1];
   const points = SPAWN_POINTS.slice();
 
   // Shuffle so the same entries are not always the same enemy.
