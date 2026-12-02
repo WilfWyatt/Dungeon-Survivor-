@@ -25,8 +25,9 @@ Move → fight → kill → physically collect gold → clear the room → the d
 open and light spills through → walk through the north exit → fade to the next
 room.
 
-Each room after the first adds 1 HP to every enemy, so the fifth room fights
-differently from the first.
+Rooms one and two are goblins and bats. Skeletons join from the second room —
+slow, armoured, and worth two gold instead of one — and every third room adds
+1 HP to everything, so difficulty changes shape before it changes numbers.
 
 Intentionally excluded: merchants, treasure rooms, bosses, elites, procedural
 generation and inferred collision.
@@ -40,7 +41,7 @@ js/assets.js      one manifest, fails loudly on a missing file
 js/audio.js       sound library loader, unlocked on first gesture
 js/input.js       keyboard + touch, one move vector and an attack flag
 js/game.js        state, room loop, player, enemies, pickups, sound events
-js/render.js      canvas drawing, including the composed room
+js/render.js      canvas drawing: composed room, props, entities, effects
 js/hud.js         the only module that touches HUD ids
 js/main.js        boot and the fixed-timestep loop
 assets/           art and audio, recovered from the 0.3.8 web snapshot

@@ -68,7 +68,12 @@ async function boot() {
     console.warn('Audio unavailable:', error.message);
   }
 
-  resetRun();
+  const title = document.getElementById('title');
+  document.getElementById('start').addEventListener('click', () => {
+    resetRun();
+    title.classList.add('is-hidden');
+  });
+
   hideBootOverlay();
   requestAnimationFrame(frame);
 }

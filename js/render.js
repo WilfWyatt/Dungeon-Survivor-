@@ -12,6 +12,12 @@ const ARCH = { x: 158, y: 44, width: 44, height: 94 };
 
 const TOP_WALL_KEYS = ['topWall1', 'topWall2', 'topWall3'];
 
+const ENEMY_SPRITES = {
+  goblin: { image: 'goblin', row: 1 },
+  bat: { image: 'bat', row: 0 },
+  skeleton: { image: 'skeleton', row: 1 },
+};
+
 // A slice of the corridor art centred on one lit passage. Fitting the whole
 // source image into the 44px opening would show its middle, which is a banner.
 const CORRIDOR_CROP = { x: 28, y: 15, width: 58, height: 124 };
@@ -27,6 +33,7 @@ export function drawFrame(ctx, game) {
   drawTopWall(ctx, game);
   drawBottomWall(ctx);
   drawFloorShade(ctx);
+  drawProps(ctx, game);
   drawDoor(ctx, game);
   drawPickups(ctx, game);
   drawEnemies(ctx, game);
@@ -68,6 +75,26 @@ function drawTopWall(ctx, game) {
 
 function drawBottomWall(ctx) {
   ctx.drawImage(images.bottomWall, 0, ROOM.wallBottom, VIEW.width, VIEW.height - ROOM.wallBottom);
+}
+
+// Room dressing. Drawn under everything and tucked against the walls, so no
+// prop reads as something the player should be able to collide with.
+const PROP_POOL = ['barrel', 'crate', 'crateStack', 'pottery', 'statue', 'pillar', 'rubble'];
+const PROP_SLOTS = [
+  { x: 18, y: 200 },
+  { x: 342, y: 292 },
+  { x: 18, y: 408 },
+  { x: 342, y: 512 },
+];
+
+function drawProps(ctx, game) {
+  for (let i = 0; i < PROP_SLOTS.length; i += 1) {
+    const slot = PROP_SLOTS[i];
+    const image = images[PROP_POOL[(game.room * 3 + i * 5) % PROP_POOL.length]];
+    if (!image) continue;
+    drawShadow(ctx, slot.x, slot.y, 26);
+    ctx.drawImage(image, Math.round(slot.x - 16), Math.round(slot.y - 16), 32, 32);
+  }
 }
 
 function drawFloorShade(ctx) {
@@ -214,9 +241,8 @@ function drawEnemies(ctx, game) {
   const walkFrame = Math.floor(game.time * 7) % 4;
 
   for (const enemy of game.enemies) {
-    const image = enemy.kind === 'goblin' ? images.goblin : images.bat;
-    const row = enemy.kind === 'goblin' ? 1 : 0;
-    drawSprite(ctx, image, walkFrame, row, enemy.x, enemy.y, enemy.facing);
+    const sprite = ENEMY_SPRITES[enemy.kind] || ENEMY_SPRITES.bat;
+    drawSprite(ctx, images[sprite.image], walkFrame, sprite.row, enemy.x, enemy.y, enemy.facing);
 
     if (enemy.hurt > 0) {
       ctx.save();

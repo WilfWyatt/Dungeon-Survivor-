@@ -31,6 +31,7 @@ const TRANSITION = { fadeOut: 0.3, total: 0.62 };
 const ENEMY = {
   goblin: { hp: 2, speed: 46, keepDistance: 118, fireRange: 210, fireCooldown: 1.7 },
   bat: { hp: 1, speed: 58, touchRange: 26, touchCooldown: 0.9 },
+  skeleton: { hp: 3, speed: 42, touchRange: 30, touchCooldown: 1.2 },
 };
 
 const ARROW = { speed: 200, radius: 11, damage: 1, life: 2.4 };
@@ -45,7 +46,17 @@ const ROOM_SPAWNS = [
   { kind: 'bat', x: 92, y: 365 },
 ];
 
+// Skeletons start joining from the second room, so difficulty changes shape
+// rather than just numbers.
+function roomSpawns() {
+  const spawns = ROOM_SPAWNS.slice();
+  if (game.room >= 2) spawns.push({ kind: 'skeleton', x: 180, y: 300 });
+  if (game.room >= 3) spawns.push({ kind: 'skeleton', x: 296, y: 210 });
+  return spawns;
+}
+
 export const game = {
+  started: false,
   room: 1,
   gold: 0,
   xp: 0,
@@ -84,9 +95,10 @@ export function showToast(text) {
   game.toastTimer = 1.4;
 }
 
-// Each room after the first adds a little health to everything.
+// Difficulty grows by shape first (skeletons join from room 2), so health only
+// creeps up every third room rather than compounding with the count.
 function enemyHealth(kind) {
-  return ENEMY[kind].hp + Math.floor(game.room / 2);
+  return ENEMY[kind].hp + Math.floor(game.room / 3);
 }
 
 function spawnEnemy(spec) {
@@ -112,13 +124,14 @@ export function startRoom() {
   game.player.y = SPAWN.y;
   game.player.swing = 0;
   game.player.cooldown = 0;
-  game.enemies = ROOM_SPAWNS.map(spawnEnemy);
+  game.enemies = roomSpawns().map(spawnEnemy);
   game.pickups = [];
   game.arrows = [];
   game.sparks = [];
 }
 
 export function resetRun() {
+  game.started = true;
   game.room = 1;
   game.gold = 0;
   game.xp = 0;
@@ -133,6 +146,8 @@ export function resetRun() {
 }
 
 export function updateGame(dt, input) {
+  if (!game.started) return;
+
   game.time += dt;
   game.toastTimer = Math.max(0, game.toastTimer - dt);
 
@@ -208,6 +223,7 @@ function killEnemy(enemy) {
     kind: 'gold',
     x: enemy.x,
     y: enemy.y,
+    value: enemy.kind === 'skeleton' ? 2 : 1,
     bob: Math.random() * Math.PI * 2,
     life: 0,
   });
@@ -237,6 +253,8 @@ function updateEnemies(dt) {
 
     if (enemy.kind === 'goblin') {
       moveGoblin(enemy, unitX, unitY, distance, dt);
+    } else if (enemy.kind === 'skeleton') {
+      moveSkeleton(enemy, unitX, unitY, distance, dt);
     } else {
       moveBat(enemy, unitX, unitY, distance, dt);
     }
@@ -267,6 +285,18 @@ function moveGoblin(enemy, unitX, unitY, distance, dt) {
       vy: unitY * ARROW.speed,
       life: ARROW.life,
     });
+  }
+}
+
+function moveSkeleton(enemy, unitX, unitY, distance, dt) {
+  const config = ENEMY.skeleton;
+  if (distance > config.touchRange) {
+    enemy.x += unitX * config.speed * dt;
+    enemy.y += unitY * config.speed * dt;
+  }
+  if (distance < config.touchRange && enemy.cooldown <= 0) {
+    enemy.cooldown = config.touchCooldown;
+    damagePlayer(1);
   }
 }
 
@@ -350,10 +380,11 @@ function updatePickups(dt) {
     item.bob += dt * 4;
 
     if (Math.hypot(item.x - player.x, item.y - player.y) < 22) {
-      game.gold += 1;
+      const value = item.value || 1;
+      game.gold += value;
       game.pickups.splice(i, 1);
       game.events.push('coin');
-      showToast('+1 gold');
+      showToast(`+${value} gold`);
     }
   }
 }
