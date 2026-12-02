@@ -1,7 +1,7 @@
 // Canvas only. Reads the state, never writes to it.
 
 import { images } from './assets.js';
-import { DOOR, PLAYER, ROOM, VIEW } from './game.js';
+import { CORPSE_LIFE, DOOR, PLAYER, ROOM, VIEW } from './game.js';
 
 const SPRITE = 32;
 const TILE = 32;
@@ -20,6 +20,11 @@ const ENEMY_SPRITES = {
   skeleton: { image: 'skeleton', row: 1, directional: true },
 };
 
+// Extra rows every enemy sheet carries: one recoil pose and two death frames.
+const HURT_ROW = 3;
+const DEATH_A_ROW = 4;
+const DEATH_B_ROW = 5;
+
 // The corridor art is drawn at exactly the size of the opening, so the whole
 // image is the crop and the passage cannot land off-centre.
 const CORRIDOR_CROP = { x: 0, y: 0, width: 58, height: 124 };
@@ -29,7 +34,18 @@ function clamp(value, min, max) {
 }
 
 export function drawFrame(ctx, game) {
-  ctx.clearRect(0, 0, VIEW.width, VIEW.height);
+  // Shake can pull the room past the edge of the canvas, so the base is painted
+  // first and the room is drawn on top of it.
+  ctx.fillStyle = '#02090a';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+
+  ctx.save();
+  if (game.shake > 0.05) {
+    // Frozen for the length of the hitstop, which is exactly what a held impact
+    // frame wants: the scene sits off-centre for a beat, then rings back.
+    const t = game.time * 78;
+    ctx.translate(Math.sin(t) * game.shake, Math.cos(t * 1.7) * game.shake * 0.8);
+  }
 
   drawFloor(ctx);
   drawTopWall(ctx, game);
@@ -37,14 +53,38 @@ export function drawFrame(ctx, game) {
   drawBottomWall(ctx);
   drawFloorShade(ctx);
   drawProps(ctx, game);
+  drawCorpses(ctx, game);
   drawDoor(ctx, game);
   drawPickups(ctx, game);
   drawEnemies(ctx, game);
   drawPlayer(ctx, game);
   drawArrows(ctx, game);
   drawSparks(ctx, game);
+  ctx.restore();
+
   drawHurtOverlay(ctx, game);
   drawTransition(ctx, game);
+}
+
+// A kill leaves a body behind for half a second: the buckled frame, then the
+// settled heap, fading out before the floor has to be clear again.
+function drawCorpses(ctx, game) {
+  for (const corpse of game.corpses) {
+    const sprite = ENEMY_SPRITES[corpse.kind] || ENEMY_SPRITES.bat;
+    const row = corpse.time > CORPSE_LIFE * 0.45 ? DEATH_B_ROW : DEATH_A_ROW;
+    const column = (sprite.directional ? corpse.dir : 0) * 4;
+    const fade = Math.min(1, (CORPSE_LIFE - corpse.time) / 0.2);
+
+    ctx.save();
+    ctx.globalAlpha = clamp(fade, 0, 1);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      images[sprite.image],
+      column * SPRITE, row * SPRITE, SPRITE, SPRITE,
+      Math.round(corpse.x - SPRITE / 2), Math.round(corpse.y - SPRITE / 2), SPRITE, SPRITE,
+    );
+    ctx.restore();
+  }
 }
 
 function drawFloor(ctx) {
@@ -308,20 +348,13 @@ function drawEnemies(ctx, game) {
     const direction = sprite.directional ? enemy.dir : 0;
     // A bat swells a little through its windup and dive, so the lunge is telegraphed.
     const scale = enemy.state === 'windup' ? 1.14 : enemy.state === 'dive' ? 1.07 : 1;
+    // Reeling: the recoil pose replaces the walk cycle outright. The white hit
+    // flash that used to sit over the sprite would only hide the pose.
+    const reeling = enemy.hurt > 0;
     drawSprite(
-      ctx, images[sprite.image], direction * 4 + walkFrame, sprite.row,
-      enemy.x, enemy.y, SPRITE, 1, scale,
+      ctx, images[sprite.image], direction * 4 + (reeling ? 0 : walkFrame),
+      reeling ? HURT_ROW : sprite.row, enemy.x, enemy.y, SPRITE, 1, scale,
     );
-
-    if (enemy.hurt > 0) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, enemy.hurt / 0.12) * 0.45;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(enemy.x, enemy.y - 2, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
   }
 }
 
@@ -375,18 +408,27 @@ function drawSwing(ctx, player) {
   ctx.restore();
 }
 
+// Every pickup is a 32px file drawn at 16px with a coloured halo behind it, so
+// a flask reads as healing at a glance rather than as another coin.
+const PICKUP_ART = {
+  gold: { image: 'gold', glow: '#ffd86a' },
+  potion: { image: 'potion', glow: '#ff8a72' },
+  heart: { image: 'heart', glow: '#ff5d5d' },
+};
+
 function drawPickups(ctx, game) {
   for (const item of game.pickups) {
+    const art = PICKUP_ART[item.kind] || PICKUP_ART.gold;
     const lift = Math.sin(item.bob) * 2;
     const glow = 0.35 + (Math.sin(item.bob * 1.6) + 1) * 0.15;
     ctx.save();
     ctx.globalAlpha = glow;
-    ctx.fillStyle = '#ffd86a';
+    ctx.fillStyle = art.glow;
     ctx.beginPath();
     ctx.arc(item.x, item.y - 8 + lift, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    ctx.drawImage(images.gold, Math.round(item.x - 8), Math.round(item.y - 16 + lift), 16, 16);
+    ctx.drawImage(images[art.image], Math.round(item.x - 8), Math.round(item.y - 16 + lift), 16, 16);
   }
 }
 
@@ -404,10 +446,11 @@ function drawArrows(ctx, game) {
 }
 
 function drawSparks(ctx, game) {
+  const size = 26;
   for (const spark of game.sparks) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, spark.life / spark.max);
-    ctx.drawImage(images.hit, Math.round(spark.x - 16), Math.round(spark.y - 16), 32, 32);
+    ctx.drawImage(images.hit, Math.round(spark.x - size / 2), Math.round(spark.y - size / 2), size, size);
     ctx.restore();
   }
 }

@@ -1,7 +1,7 @@
 // Generates the room dressing and the pickup/FX sprites:
 //
 //   assets/props/{barrel,crate-1,crate-stack,pottery,statue,ruined-pillar,rubble}.png
-//   assets/loot/gold.png
+//   assets/loot/{gold,potion,heart}.png
 //   assets/projectiles/goblin-arrow.png
 //   assets/effects/hit-spark.png
 //
@@ -338,6 +338,64 @@ function goldSmall(g) {
   g.px(12, 2, GOLD.hi);
 }
 
+// A squat flask with a cork. The neck is narrow and the body round, so it never
+// reads as the gold stack beside it at 16px.
+function potionSmall(g) {
+  g.rect(6, 0, 4, 2, LEATHER.mid);
+  g.rect(6, 0, 4, 1, LEATHER.hi);
+  g.rect(7, 2, 2, 3, STEEL.lit);
+  g.rect(7, 2, 1, 3, STEEL.hi);
+
+  g.ellipse(8, 9.5, 5.2, 4.6, RED.mid);
+  g.ellipse(8, 10.5, 3.6, 2.8, RED.lo);
+  g.rect(4, 8, 1, 3, RED.hi);
+  g.px(5, 12, RED.deep);
+  g.px(10, 7, [236, 246, 246, 255]);
+}
+
+// Two lobes and a point: the only heart that reads at 16px.
+function heartSmall(g) {
+  g.ellipse(5.4, 6.4, 3.4, 3.2, RED.mid);
+  g.ellipse(10.6, 6.4, 3.4, 3.2, RED.mid);
+  g.poly(
+    [
+      [2, 7],
+      [14, 7],
+      [8, 14.5],
+    ],
+    RED.mid,
+  );
+  g.ellipse(4.8, 5.6, 2, 1.8, RED.hi);
+  g.poly(
+    [
+      [3, 7],
+      [6.5, 7],
+      [8, 13],
+    ],
+    RED.hi,
+  );
+  g.px(4, 6, [255, 236, 226, 255]);
+}
+
+// Small loot is drawn at 16px logical and doubled, for the same reason as gold:
+// the renderer draws the 32px file at 16px, so a 2:1 downscale stays exact.
+function smallLoot(path, draw) {
+  const small = new Canvas(16, 16);
+  draw(small);
+  bevel(small);
+  outline(small);
+  const big = new Canvas(32, 32);
+  for (let y = 0; y < 16; y += 1) {
+    for (let x = 0; x < 16; x += 1) {
+      const c = small.get(x, y);
+      if (c[3]) big.rect(x * 2, y * 2, 2, 2, c);
+    }
+  }
+  savePNG(resolve(ROOT, path), big);
+  console.log(`wrote ${path} (32x32, drawn at 16 and doubled)`);
+  return big;
+}
+
 // --- arrow -----------------------------------------------------------------
 // Points up: the renderer rotates it to the direction of travel.
 function arrow(g) {
@@ -441,6 +499,8 @@ savePNG(resolve(ROOT, 'assets/loot/gold.png'), gold32);
 console.log('wrote assets/loot/gold.png (32x32, drawn at 16 and doubled)');
 done.push(['gold', gold32]);
 
+done.push(['potion', smallLoot('assets/loot/potion.png', potionSmall)]);
+done.push(['heart', smallLoot('assets/loot/heart.png', heartSmall)]);
 done.push(['goblin-arrow', sprite('assets/projectiles/goblin-arrow.png', arrow)]);
 done.push(['hit-spark', sprite('assets/effects/hit-spark.png', spark)]);
 

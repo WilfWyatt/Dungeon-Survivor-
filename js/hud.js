@@ -8,7 +8,7 @@ const previous = {};
 
 // Bump this when shipping. It lives in the JS on purpose: if a browser serves a
 // stale module, the old stamp shows up on screen and the cache is obvious.
-const BUILD = 'r17';
+const BUILD = 'r18';
 
 export function initHud() {
   els.hpFill = document.getElementById('hp-fill');

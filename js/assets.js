@@ -20,6 +20,8 @@ const MANIFEST = {
   pillar: 'assets/props/ruined-pillar.png',
   rubble: 'assets/props/rubble.png',
   gold: 'assets/loot/gold.png',
+  potion: 'assets/loot/potion.png',
+  heart: 'assets/loot/heart.png',
   arrow: 'assets/projectiles/goblin-arrow.png',
   hit: 'assets/effects/hit-spark.png',
 };

@@ -92,6 +92,32 @@ const ENEMY = {
 
 const ARROW = { speed: 200, radius: 11, damage: 2, life: 2.4 };
 
+// Impact weight. Hitstop holds the whole simulation for a beat on a landed
+// blow, which is what gives a 0.16s sword swing any weight at all; shake is a
+// pixel amplitude the renderer applies; knockback is an initial speed (px/s)
+// that damps out over a handful of frames.
+const IMPACT = {
+  hitStop: 0.045,
+  killStop: 0.075,
+  hitShake: 3,
+  killShake: 4.5,
+  hurtShake: 4.5,
+  knockback: 105,
+  knockDamp: 14,
+  shakeDecay: 26,
+};
+
+// How long a body lies on the floor before it fades out. Long enough to read a
+// whole fight as bodies rather than as enemies that blinked out.
+export const CORPSE_LIFE = 0.7;
+
+// Health drops. A flask is worth a couple of points; a heart is a full bar, so
+// it has to stay rare. Both are rolled per kill and weighted by how dangerous
+// the kill was, which keeps the reward on the fights that cost something.
+const POTION_HEAL = 2;
+const DROP = { potion: 0.065, heart: 0.012 };
+const DROP_WEIGHT = { bat: 0.75, goblin: 1, skeleton: 1.5 };
+
 // Where goblins walk their ring, and where waves come in.
 const ROOM_CENTRE = { x: VIEW.width / 2, y: (ROOM.floorTop + ROOM.floorBottom) / 2 };
 const GOBLIN_RING = { x: 146, y: 186 };
@@ -191,6 +217,8 @@ export const game = {
   level: 1,
   cleared: false,
   time: 0,
+  hitstop: 0,
+  shake: 0,
   toast: '',
   toastTimer: 0,
   doorTimer: 0,
@@ -214,6 +242,7 @@ export const game = {
   pickups: [],
   arrows: [],
   sparks: [],
+  corpses: [],
 };
 
 function clamp(value, min, max) {
@@ -245,6 +274,8 @@ function spawnEnemy(spec) {
     state: 'kite',
     // Bats stagger their first dive so a wave does not dive as one block.
     stateTime: (config.kiteTime || 0) * (0.4 + Math.random() * 0.9),
+    knockX: 0,
+    knockY: 0,
     orbit: Math.random() * Math.PI * 2,
     orbitSign: Math.random() < 0.5 ? -1 : 1,
     aimX: 0,
@@ -267,6 +298,9 @@ export function startRoom() {
   game.pickups = [];
   game.arrows = [];
   game.sparks = [];
+  game.corpses = [];
+  game.hitstop = 0;
+  game.shake = 0;
   spawnWave();
 }
 
@@ -282,6 +316,9 @@ export function resetRun() {
   game.time = 0;
   game.transition = null;
   game.events = [];
+  game.hitstop = 0;
+  game.shake = 0;
+  game.corpses = [];
   game.player.maxHp = PLAYER.maxHp;
   game.player.damage = PLAYER.damage;
   game.player.hp = PLAYER.maxHp;
@@ -294,6 +331,13 @@ export function resetRun() {
 export function updateGame(dt, input) {
   // A finished run freezes on the frame that killed the hero.
   if (!game.started || game.over) return;
+
+  // Hitstop: everything holds for a few frames, including the clock, so the
+  // impact frame is held rather than skipped.
+  if (game.hitstop > 0) {
+    game.hitstop = Math.max(0, game.hitstop - dt);
+    return;
+  }
 
   game.time += dt;
   game.toastTimer = Math.max(0, game.toastTimer - dt);
@@ -308,7 +352,10 @@ export function updateGame(dt, input) {
   updateArrows(dt);
   updatePickups(dt);
   updateSparks(dt);
+  updateCorpses(dt);
   updateRoom(dt);
+
+  game.shake = Math.max(0, game.shake - dt * IMPACT.shakeDecay);
 }
 
 function updatePlayer(dt, input) {
@@ -370,8 +417,20 @@ function swing() {
 
   target.hp -= player.damage;
   target.hurt = 0.12;
-  spawnSpark(target.x, target.y);
+  // The spark sits at the point of contact rather than on the target, so the
+  // recoil pose underneath stays visible on the frame that matters.
+  spawnSpark((player.x + target.x) / 2, (player.y + target.y) / 2 - 2);
   game.events.push('hit');
+  game.hitstop = Math.max(game.hitstop, IMPACT.hitStop);
+  game.shake = Math.max(game.shake, IMPACT.hitShake);
+
+  // Shove the target along the line of the blow. Applied as a damped velocity,
+  // so the body slides and settles instead of teleporting.
+  const knockX = target.x - player.x;
+  const knockY = target.y - player.y;
+  const knockLength = Math.hypot(knockX, knockY) || 1;
+  target.knockX = (knockX / knockLength) * IMPACT.knockback;
+  target.knockY = (knockY / knockLength) * IMPACT.knockback;
 
   if (target.hp <= 0) killEnemy(target);
 }
@@ -380,6 +439,12 @@ function killEnemy(enemy) {
   const index = game.enemies.indexOf(enemy);
   if (index >= 0) game.enemies.splice(index, 1);
   game.events.push('kill');
+  game.hitstop = Math.max(game.hitstop, IMPACT.killStop);
+  game.shake = Math.max(game.shake, IMPACT.killShake);
+
+  // The body stays for a beat, then fades. It is presentation only: the enemy
+  // is already out of the list, so clears, targeting and separation ignore it.
+  game.corpses.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, dir: enemy.dir, time: 0 });
 
   game.pickups.push({
     kind: 'gold',
@@ -389,6 +454,16 @@ function killEnemy(enemy) {
     bob: Math.random() * Math.PI * 2,
     life: 0,
   });
+
+  // Health. One roll, two thresholds, so a kill can only ever drop one thing.
+  const weight = DROP_WEIGHT[enemy.kind] || 1;
+  const roll = Math.random();
+  const heart = DROP.heart * weight;
+  if (roll < heart) {
+    game.pickups.push({ kind: 'heart', x: enemy.x, y: enemy.y, value: 0, bob: Math.random() * Math.PI * 2, life: 0 });
+  } else if (roll < heart + DROP.potion * weight) {
+    game.pickups.push({ kind: 'potion', x: enemy.x, y: enemy.y, value: 0, bob: Math.random() * Math.PI * 2, life: 0 });
+  }
 
   game.kills += 1;
   game.xp += 1;
@@ -420,6 +495,18 @@ function updateEnemies(dt) {
   for (const enemy of game.enemies) {
     enemy.hurt = Math.max(0, enemy.hurt - dt);
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+
+    if (enemy.knockX || enemy.knockY) {
+      enemy.x += enemy.knockX * dt;
+      enemy.y += enemy.knockY * dt;
+      const damp = Math.max(0, 1 - dt * IMPACT.knockDamp);
+      enemy.knockX *= damp;
+      enemy.knockY *= damp;
+      if (Math.hypot(enemy.knockX, enemy.knockY) < 4) {
+        enemy.knockX = 0;
+        enemy.knockY = 0;
+      }
+    }
 
     const dx = player.x - enemy.x;
     const dy = player.y - enemy.y;
@@ -647,6 +734,7 @@ function damagePlayer(amount) {
 
   player.hp = Math.max(0, player.hp - amount);
   player.hurt = PLAYER.hurtTime;
+  game.shake = Math.max(game.shake, IMPACT.hurtShake);
 
   if (player.hp > 0) {
     game.events.push('hurt');
@@ -681,13 +769,33 @@ function updatePickups(dt) {
     item.life += dt;
     item.bob += dt * 4;
 
-    if (Math.hypot(item.x - player.x, item.y - player.y) < 22) {
+    if (Math.hypot(item.x - player.x, item.y - player.y) >= 22) continue;
+
+    if (item.kind === 'gold') {
       const value = item.value || 1;
       game.gold += value;
       game.pickups.splice(i, 1);
       game.events.push('coin');
       showToast(`+${value} gold`);
+      continue;
     }
+
+    // Health is only spent when it does something: a flask walked over at full
+    // health stays on the floor for when it is needed.
+    if (player.hp >= player.maxHp) continue;
+
+    const heal = Math.min(player.maxHp - player.hp, item.kind === 'heart' ? player.maxHp : POTION_HEAL);
+    player.hp += heal;
+    game.pickups.splice(i, 1);
+    game.events.push('heal');
+    showToast(item.kind === 'heart' ? 'Health restored' : `+${heal} health`);
+  }
+}
+
+function updateCorpses(dt) {
+  for (let i = game.corpses.length - 1; i >= 0; i -= 1) {
+    game.corpses[i].time += dt;
+    if (game.corpses[i].time >= CORPSE_LIFE) game.corpses.splice(i, 1);
   }
 }
 

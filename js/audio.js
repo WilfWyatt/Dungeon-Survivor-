@@ -11,6 +11,7 @@ const FILES = {
   kill: 'assets/audio/combat/enemy_death.wav',
   hurt: 'assets/audio/combat/player_hurt.wav',
   coin: 'assets/audio/loot/coin_pickup.wav',
+  heal: 'assets/audio/loot/health_pickup.wav',
   clear: 'assets/audio/world/room_clear.wav',
   door: 'assets/audio/world/door_open.wav',
   close: 'assets/audio/world/door_close.wav',

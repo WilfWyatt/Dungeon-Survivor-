@@ -55,6 +55,18 @@ Damage is tiered against a 10 HP player: a bat's touch is tiny (1), a goblin's i
 moderate (2, and its arrows hit as hard as its claws) and a skeleton's is heavy
 (3).
 
+Every blow has weight. A landed hit freezes the simulation for 45ms, kicks the
+view a couple of pixels and shoves the target back along the line of the swing;
+a kill holds for 75ms and shakes harder. Enemies show a recoil pose while they
+are reeling, and a killed body buckles, settles and fades over half a second, so
+a fight leaves a floor rather than a puff of sparks.
+
+Kills occasionally leave health behind: a flask is worth 2 HP and a heart tops
+the bar up. Both are rolled per kill at 6.5% and 1.2%, weighted by how dangerous
+the kill was (bats 0.75x, goblins 1x, skeletons 1.5x), so the reliable healing
+comes off the enemies that cost something. Health is only spent when it heals:
+walk over a flask at full health and it stays on the floor for later.
+
 ## Run structure
 
 A run has a beginning and an end. Hit 0 HP and the dungeon keeps you: the room
@@ -104,7 +116,7 @@ is why the knight, the bat, the barrel and the wall are cut from the same stone.
 | `make-player-sheet.mjs` | the knight: 16×3 sheet of 32px frames |
 | `make-enemy-sheets.mjs` | bat, goblin and skeleton, in the same layout |
 | `make-room-art.mjs` | floor tiles, the three top walls, the bottom wall, the corridor |
-| `make-prop-art.mjs` | props, gold, the goblin arrow and the hit spark |
+| `make-prop-art.mjs` | props, gold, the flask, the heart, the goblin arrow and the hit spark |
 | `make-title-art.mjs` | the start screen and both icons |
 | `make-audio.mjs` | the seamless dungeon ambience bed |
 
