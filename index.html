@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#061316">
+  <meta name="description" content="A small dungeon crawler in plain HTML, CSS and JavaScript.">
+  <title>Dungeon Survivor</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="stage">
+    <canvas id="game" width="360" height="640" aria-label="Dungeon room"></canvas>
+
+    <header id="hud" aria-label="Player status">
+      <div class="stat">
+        <span class="label">HP</span>
+        <div class="meter">
+          <div class="track"><div class="fill fill-hp" id="hp-fill"></div></div>
+          <span class="readout" id="hp-text">5/5</span>
+        </div>
+      </div>
+      <div class="stat">
+        <span class="label">LV <b id="level">1</b></span>
+        <div class="meter">
+          <div class="track"><div class="fill fill-xp" id="xp-fill"></div></div>
+        </div>
+      </div>
+      <div class="stat stat-num">
+        <span class="label">GOLD</span>
+        <span class="readout gold" id="gold">0</span>
+      </div>
+      <div class="stat stat-num">
+        <span class="label">ROOM</span>
+        <span class="readout" id="room">1</span>
+      </div>
+    </header>
+
+    <p id="toast" role="status" aria-live="polite"></p>
+    <p id="sound">TAP FOR SOUND</p>
+
+    <footer id="controls">
+      <div id="stick" aria-label="Movement stick"><div id="nub"></div></div>
+      <button id="attack" type="button">SWING</button>
+    </footer>
+
+    <p id="hint">WASD / ARROWS TO MOVE &middot; SPACE TO SWING</p>
+    <p id="build"></p>
+
+    <div id="boot">LOADING</div>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

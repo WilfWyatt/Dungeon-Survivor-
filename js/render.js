@@ -1,0 +1,330 @@
+// Canvas only. Reads the state, never writes to it.
+
+import { images } from './assets.js';
+import { DOOR, PLAYER, ROOM, VIEW } from './game.js';
+
+const SPRITE = 32;
+const TILE = 32;
+const FLOOR_VARIANTS = 12;
+
+// The painted archway in the top wall; measured from the artwork.
+const ARCH = { x: 158, y: 44, width: 44, height: 94 };
+
+const TOP_WALL_KEYS = ['topWall1', 'topWall2', 'topWall3'];
+
+// A slice of the corridor art centred on one lit passage. Fitting the whole
+// source image into the 44px opening would show its middle, which is a banner.
+const CORRIDOR_CROP = { x: 28, y: 15, width: 58, height: 124 };
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function drawFrame(ctx, game) {
+  ctx.clearRect(0, 0, VIEW.width, VIEW.height);
+
+  drawFloor(ctx);
+  drawTopWall(ctx, game);
+  drawBottomWall(ctx);
+  drawFloorShade(ctx);
+  drawDoor(ctx, game);
+  drawPickups(ctx, game);
+  drawEnemies(ctx, game);
+  drawPlayer(ctx, game);
+  drawArrows(ctx, game);
+  drawSparks(ctx, game);
+  drawHurtOverlay(ctx, game);
+  drawTransition(ctx, game);
+}
+
+function drawFloor(ctx) {
+  const height = ROOM.floorBottom - ROOM.floorTop;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, ROOM.floorTop, VIEW.width, height);
+  ctx.clip();
+
+  for (let y = ROOM.floorTop; y < ROOM.floorBottom; y += TILE) {
+    for (let x = 0; x < VIEW.width; x += TILE) {
+      // Stable hash rather than a plain modulo, which bands diagonally.
+      const column = Math.floor(x / TILE);
+      const row = Math.floor(y / TILE);
+      const hash = (column * 73856093) ^ (row * 19349663);
+      const variant = ((hash % FLOOR_VARIANTS) + FLOOR_VARIANTS) % FLOOR_VARIANTS;
+      const sourceX = (variant % 4) * TILE;
+      const sourceY = Math.floor(variant / 4) * TILE;
+      ctx.drawImage(images.floorTiles, sourceX, sourceY, TILE, TILE, x, y, TILE, TILE);
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawTopWall(ctx, game) {
+  const key = TOP_WALL_KEYS[(game.room - 1) % TOP_WALL_KEYS.length];
+  ctx.drawImage(images[key], 0, 0, VIEW.width, ROOM.wallTop);
+}
+
+function drawBottomWall(ctx) {
+  ctx.drawImage(images.bottomWall, 0, ROOM.wallBottom, VIEW.width, VIEW.height - ROOM.wallBottom);
+}
+
+function drawFloorShade(ctx) {
+  const height = ROOM.floorBottom - ROOM.floorTop;
+
+  // The side walls are outside the frame, so fake them with edge shadow.
+  const left = ctx.createLinearGradient(0, 0, 30, 0);
+  left.addColorStop(0, 'rgba(3, 9, 11, 0.9)');
+  left.addColorStop(1, 'rgba(3, 9, 11, 0)');
+  ctx.fillStyle = left;
+  ctx.fillRect(0, ROOM.floorTop, 30, height);
+
+  const right = ctx.createLinearGradient(VIEW.width, 0, VIEW.width - 30, 0);
+  right.addColorStop(0, 'rgba(3, 9, 11, 0.9)');
+  right.addColorStop(1, 'rgba(3, 9, 11, 0)');
+  ctx.fillStyle = right;
+  ctx.fillRect(VIEW.width - 30, ROOM.floorTop, 30, height);
+
+  // Depth shadow cast by the top wall.
+  const top = ctx.createLinearGradient(0, ROOM.floorTop, 0, ROOM.floorTop + 26);
+  top.addColorStop(0, 'rgba(2, 8, 10, 0.85)');
+  top.addColorStop(1, 'rgba(2, 8, 10, 0)');
+  ctx.fillStyle = top;
+  ctx.fillRect(0, ROOM.floorTop, VIEW.width, 26);
+}
+
+function drawDoor(ctx, game) {
+  const arch = ARCH;
+  const open = game.doorOpen;
+  const centreX = arch.x + arch.width / 2;
+
+  // What is actually through the doorway. The wall art has a torch niche here,
+  // so the recess is painted over with the corridor to read as a passage.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(arch.x, arch.y, arch.width, arch.height);
+  ctx.clip();
+  ctx.fillStyle = '#050c0d';
+  ctx.fillRect(arch.x, arch.y, arch.width, arch.height);
+
+  ctx.drawImage(
+    images.corridor,
+    CORRIDOR_CROP.x, CORRIDOR_CROP.y, CORRIDOR_CROP.width, CORRIDOR_CROP.height,
+    arch.x, arch.y, arch.width, arch.height,
+  );
+
+  // Deepen the sides so the opening still reads as a recess.
+  const shade = ctx.createLinearGradient(arch.x, 0, arch.x + arch.width, 0);
+  shade.addColorStop(0, 'rgba(3, 9, 11, 0.95)');
+  shade.addColorStop(0.18, 'rgba(3, 9, 11, 0)');
+  shade.addColorStop(0.82, 'rgba(3, 9, 11, 0)');
+  shade.addColorStop(1, 'rgba(3, 9, 11, 0.95)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(arch.x, arch.y, arch.width, arch.height);
+  ctx.restore();
+
+  // Light spilling out into the room as the door opens.
+  if (open > 0) {
+    const pulse = (0.3 + (Math.sin(game.time * 3) + 1) * 0.09) * open;
+    const glow = ctx.createRadialGradient(centreX, arch.y + arch.height, 4, centreX, arch.y + arch.height, 96);
+    glow.addColorStop(0, `rgba(255, 198, 104, ${pulse})`);
+    glow.addColorStop(1, 'rgba(255, 198, 104, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, ROOM.floorTop - 96, VIEW.width, ROOM.floorTop + 48);
+  }
+
+  if (open >= 1) return;
+
+  // Two timber leaves that slide apart into the jambs.
+  const leafWidth = arch.width / 2;
+  const slide = open * leafWidth;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(arch.x, arch.y, arch.width, arch.height);
+  ctx.clip();
+  drawDoorLeaf(ctx, arch.x - slide, arch.y, leafWidth, arch.height, 1);
+  drawDoorLeaf(ctx, arch.x + leafWidth + slide, arch.y, leafWidth, arch.height, -1);
+  ctx.restore();
+}
+
+function drawDoorLeaf(ctx, x, y, width, height, side) {
+  const grain = ctx.createLinearGradient(x, 0, x + width, 0);
+  grain.addColorStop(0, '#4a3524');
+  grain.addColorStop(0.5, '#3a2a1c');
+  grain.addColorStop(1, '#241a11');
+  ctx.fillStyle = grain;
+  ctx.fillRect(x, y, width, height);
+
+  // Plank seams.
+  ctx.strokeStyle = 'rgba(12, 8, 5, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let px = x + 7; px < x + width; px += 7) {
+    ctx.moveTo(px, y);
+    ctx.lineTo(px, y + height);
+  }
+  ctx.stroke();
+
+  // Iron bands.
+  ctx.fillStyle = '#5a6a70';
+  ctx.fillRect(x, y + 16, width, 5);
+  ctx.fillRect(x, y + height - 24, width, 5);
+
+  // Ring handle on the meeting edge.
+  const ringX = side > 0 ? x + width - 6 : x + 6;
+  ctx.strokeStyle = '#8a9aa0';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(ringX, y + height * 0.5, 3.5, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawShadow(ctx, x, y, size) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + size * 0.42, size * 0.3, size * 0.12, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSprite(ctx, image, frame, row, x, y, facing, size = SPRITE, alpha = 1) {
+  drawShadow(ctx, x, y, size);
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = false;
+  const top = Math.round(y - size / 2);
+  const sourceX = frame * SPRITE;
+  const sourceY = row * SPRITE;
+
+  if (facing < 0) {
+    ctx.translate(x, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(image, sourceX, sourceY, SPRITE, SPRITE, -size / 2, top, size, size);
+  } else {
+    ctx.drawImage(image, sourceX, sourceY, SPRITE, SPRITE, Math.round(x - size / 2), top, size, size);
+  }
+  ctx.restore();
+}
+
+function drawEnemies(ctx, game) {
+  const walkFrame = Math.floor(game.time * 7) % 4;
+
+  for (const enemy of game.enemies) {
+    const image = enemy.kind === 'goblin' ? images.goblin : images.bat;
+    const row = enemy.kind === 'goblin' ? 1 : 0;
+    drawSprite(ctx, image, walkFrame, row, enemy.x, enemy.y, enemy.facing);
+
+    if (enemy.hurt > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, enemy.hurt / 0.12) * 0.45;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y - 2, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+function drawPlayer(ctx, game) {
+  const player = game.player;
+  const frame = player.moving ? Math.floor(game.time * 8) % 4 : 0;
+  drawSprite(ctx, images.player, frame, player.moving ? 1 : 0, player.x, player.y, player.facing);
+
+  if (player.swing > 0) {
+    const progress = 1 - player.swing / PLAYER.attackDuration;
+    const angle = -0.9 + progress * 1.8;
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    ctx.translate(player.x, player.y - 4);
+    ctx.rotate(angle * player.facing);
+    ctx.drawImage(images.slash, -24, -24, 48, 48);
+    ctx.restore();
+  }
+
+  if (player.hurt > 0) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, player.hurt / 0.5) * 0.22;
+    ctx.fillStyle = '#ff4b4b';
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawPickups(ctx, game) {
+  for (const item of game.pickups) {
+    const lift = Math.sin(item.bob) * 2;
+    const glow = 0.35 + (Math.sin(item.bob * 1.6) + 1) * 0.15;
+    ctx.save();
+    ctx.globalAlpha = glow;
+    ctx.fillStyle = '#ffd86a';
+    ctx.beginPath();
+    ctx.arc(item.x, item.y - 8 + lift, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.drawImage(images.gold, Math.round(item.x - 8), Math.round(item.y - 16 + lift), 16, 16);
+  }
+}
+
+function drawArrows(ctx, game) {
+  const size = 22;
+
+  for (const arrow of game.arrows) {
+    ctx.save();
+    ctx.translate(arrow.x, arrow.y);
+    // The arrow art points up, so a quarter turn aligns it with travel.
+    ctx.rotate(Math.atan2(arrow.vy, arrow.vx) + Math.PI / 2);
+    ctx.drawImage(images.arrow, -size / 2, -size / 2, size, size);
+    ctx.restore();
+  }
+}
+
+function drawSparks(ctx, game) {
+  for (const spark of game.sparks) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, spark.life / spark.max);
+    ctx.drawImage(images.hit, Math.round(spark.x - 16), Math.round(spark.y - 16), 32, 32);
+    ctx.restore();
+  }
+}
+
+function drawHurtOverlay(ctx, game) {
+  const player = game.player;
+  if (player.hp / player.maxHp > 0.4) return;
+
+  const alpha = 0.1 + (Math.sin(game.time * 5) + 1) * 0.05;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#8f3036';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  ctx.restore();
+}
+
+function drawTransition(ctx, game) {
+  const transition = game.transition;
+  if (!transition) return;
+
+  const alpha = transition.switched
+    ? 1 - clamp((transition.time - 0.3) / 0.32, 0, 1)
+    : clamp(transition.time / 0.3, 0, 1);
+
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.fillStyle = '#02090a';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+
+  if (alpha > 0.55) {
+    ctx.globalAlpha = (alpha - 0.55) / 0.45;
+    ctx.fillStyle = '#83f0d7';
+    ctx.font = '700 18px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`ROOM ${game.room}`, VIEW.width / 2, VIEW.height / 2 + 6);
+  }
+  ctx.restore();
+}

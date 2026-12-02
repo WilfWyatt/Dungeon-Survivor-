@@ -1,9 +1,65 @@
 # Dungeon Survivor — Foundation 0.4
 
-A deliberately stripped-back first build based on the fresh Foundation 0.4 source documents.
+A small dungeon crawler in plain HTML, CSS and JavaScript. No build step, no
+dependencies, no framework.
 
-Core loop: move -> fight -> kill -> physically collect gold -> clear room -> room artwork switches to open door -> walk through north exit -> next test room.
+## Run it
 
-This build intentionally excludes merchants, treasure rooms, bosses, elites, procedural generation and hidden/inferred collision.
+```sh
+python3 -m http.server 8000
+```
 
-Godot target: 4.7.x.
+Then open <http://localhost:8000>. It has to be served over HTTP because the game
+uses ES modules.
+
+## Controls
+
+| Action | Keyboard | Touch |
+| --- | --- | --- |
+| Move | WASD / arrow keys | left stick |
+| Swing | Space | SWING button |
+
+## Core loop
+
+Move → fight → kill → physically collect gold → clear the room → the door slides
+open and light spills through → walk through the north exit → fade to the next
+room.
+
+Each room after the first adds 1 HP to every enemy, so the fifth room fights
+differently from the first.
+
+Intentionally excluded: merchants, treasure rooms, bosses, elites, procedural
+generation and inferred collision.
+
+## Layout
+
+```
+index.html        markup only — no inline styles, no inline handlers
+css/style.css     palette as custom properties, one rule per line
+js/assets.js      one manifest, fails loudly on a missing file
+js/audio.js       sound library loader, unlocked on first gesture
+js/input.js       keyboard + touch, one move vector and an attack flag
+js/game.js        state, room loop, player, enemies, pickups, sound events
+js/render.js      canvas drawing, including the composed room
+js/hud.js         the only module that touches HUD ids
+js/main.js        boot and the fixed-timestep loop
+assets/           art and audio, recovered from the 0.3.8 web snapshot
+```
+
+## How the room is drawn
+
+The room is composed at runtime from the recovered modular art rather than drawn
+from one baked image:
+
+- `assets/floor/floor_tiles.png` — a 4×3 sheet of 32px stone tiles, tiled across
+  the floor and chosen per cell by a stable hash so it never flickers
+- `assets/walls/top/top-wall-clean-{1,2,3}.png` — the 360px wall with the
+  archway, rotated per room number
+- `assets/walls/bottom/bottom-wall-clean.png` — the 360px base course
+
+The door, its glow and the edge shadow are drawn in code, so the room state does
+not depend on having separate open and closed artwork.
+
+`game.js` imports nothing and touches no browser API. It asks for sound by
+pushing event names onto `game.events`, and the loop drains them — which is what
+lets the whole simulation run under Node in tests.

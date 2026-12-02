@@ -1,0 +1,36 @@
+// Every image the game draws, in one place. No fallback path lists:
+// if a file is missing we want to know at boot, not mid-frame.
+
+const MANIFEST = {
+  floorTiles: 'assets/floor/floor_tiles.png',
+  topWall1: 'assets/walls/top/top-wall-clean-1.png',
+  topWall2: 'assets/walls/top/top-wall-clean-2.png',
+  topWall3: 'assets/walls/top/top-wall-clean-3.png',
+  bottomWall: 'assets/walls/bottom/bottom-wall-clean.png',
+  corridor: 'assets/corridor/corridor-choice.png',
+  player: 'assets/player_sheet.png',
+  goblin: 'assets/goblin_archer_sheet.png',
+  bat: 'assets/bat_sheet.png',
+  gold: 'assets/gold.png',
+  arrow: 'assets/projectiles/goblin-arrow.png',
+  slash: 'assets/slash_fx.png',
+  hit: 'assets/hit_fx.png',
+};
+
+export const images = {};
+
+export function loadAssets() {
+  const entries = Object.entries(MANIFEST);
+  return Promise.all(
+    entries.map(([key, src]) => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        images[key] = img;
+        resolve();
+      };
+      img.onerror = () => reject(new Error(`Missing asset: ${src}`));
+      img.src = src;
+    })),
+  );
+}
