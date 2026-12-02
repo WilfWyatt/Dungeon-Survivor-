@@ -19,10 +19,9 @@ const MANIFEST = {
   statue: 'assets/props/statue.png',
   pillar: 'assets/props/ruined-pillar.png',
   rubble: 'assets/props/rubble.png',
-  gold: 'assets/gold.png',
+  gold: 'assets/loot/gold.png',
   arrow: 'assets/projectiles/goblin-arrow.png',
-  slash: 'assets/slash_fx.png',
-  hit: 'assets/hit_fx.png',
+  hit: 'assets/effects/hit-spark.png',
 };
 
 export const images = {};

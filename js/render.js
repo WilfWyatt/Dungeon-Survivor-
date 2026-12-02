@@ -258,17 +258,7 @@ function drawPlayer(ctx, game) {
   const frame = player.moving ? Math.floor(game.time * 8) % 4 : 0;
   drawSprite(ctx, images.player, player.dir * 4 + frame, player.moving ? 1 : 0, player.x, player.y);
 
-  if (player.swing > 0) {
-    const progress = 1 - player.swing / PLAYER.attackDuration;
-    const angle = -0.9 + progress * 1.8;
-    const flip = player.dir === DIRECTION.left ? -1 : 1;
-    ctx.save();
-    ctx.globalAlpha = 0.9;
-    ctx.translate(player.x, player.y - 4);
-    ctx.rotate(angle * flip);
-    ctx.drawImage(images.slash, -24, -24, 48, 48);
-    ctx.restore();
-  }
+  if (player.swing > 0) drawSwing(ctx, player);
 
   if (player.hurt > 0) {
     ctx.save();
@@ -279,6 +269,36 @@ function drawPlayer(ctx, game) {
     ctx.fill();
     ctx.restore();
   }
+}
+
+// The swing arc is drawn rather than blitted: the recovered art set has no
+// slash frame, and an arc keeps the reach readable at any facing.
+function drawSwing(ctx, player) {
+  const progress = 1 - player.swing / PLAYER.attackDuration;
+  const angle = -0.9 + progress * 1.8;
+  const flip = player.dir === DIRECTION.left ? -1 : 1;
+
+  ctx.save();
+  ctx.translate(player.x, player.y - 4);
+  ctx.scale(flip, 1);
+  ctx.rotate(angle);
+  ctx.lineCap = 'round';
+
+  ctx.globalAlpha = 0.9 - progress * 0.45;
+  ctx.strokeStyle = '#e8fbf6';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 23, -0.42, 0.42);
+  ctx.stroke();
+
+  ctx.globalAlpha = (0.9 - progress * 0.45) * 0.35;
+  ctx.strokeStyle = '#7fe8d4';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.arc(0, 0, 20, -0.3, 0.3);
+  ctx.stroke();
+
+  ctx.restore();
 }
 
 function drawPickups(ctx, game) {
