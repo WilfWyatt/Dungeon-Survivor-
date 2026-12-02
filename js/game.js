@@ -114,8 +114,14 @@ export const CORPSE_LIFE = 0.7;
 // Health drops. A flask is worth a couple of points; a heart is a full bar, so
 // it has to stay rare. Both are rolled per kill and weighted by how dangerous
 // the kill was, which keeps the reward on the fights that cost something.
+//
+// The chances are tuned against measured play (tools/balance-test.mjs, which
+// drives these rooms with a hit-and-run bot): a room costs about 10 health and
+// kills about 20 bodies, and 16% flasks plus 2% hearts give back roughly a
+// third of that once overheal and flasks left on the floor are counted. Enough
+// to buy one more room, never enough to coast through a floor.
 const POTION_HEAL = 2;
-const DROP = { potion: 0.065, heart: 0.012 };
+const DROP = { potion: 0.16, heart: 0.02 };
 const DROP_WEIGHT = { bat: 0.75, goblin: 1, skeleton: 1.5 };
 
 // Where goblins walk their ring, and where waves come in.

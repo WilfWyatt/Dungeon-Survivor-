@@ -62,10 +62,18 @@ are reeling, and a killed body buckles, settles and fades over half a second, so
 a fight leaves a floor rather than a puff of sparks.
 
 Kills occasionally leave health behind: a flask is worth 2 HP and a heart tops
-the bar up. Both are rolled per kill at 6.5% and 1.2%, weighted by how dangerous
+the bar up. Both are rolled per kill at 16% and 2%, weighted by how dangerous
 the kill was (bats 0.75x, goblins 1x, skeletons 1.5x), so the reliable healing
 comes off the enemies that cost something. Health is only spent when it heals:
 walk over a flask at full health and it stays on the floor for later.
+
+Those two numbers are measured rather than guessed. `tools/balance-test.mjs`
+drives the real simulation with a hit-and-run bot and reports damage taken
+against health recovered, room by room. A room costs roughly 10 health and
+kills roughly 20 bodies, which at 16% / 2% leaves about 2.4 flasks and a heart
+every third room on the floor; once overheal and flasks abandoned at the exit
+are counted, that is a bit over a third of the damage taken, so drops buy a
+room but not a floor.
 
 ## Run structure
 
@@ -124,6 +132,10 @@ Run any of them with `node tools/<name>.mjs`; the art tools take an optional
 `--preview <dir>` that writes scaled copies for eyeballing. The enemy and player
 sheets also print a per-frame report, because a walk cycle that drifts one frame
 up is invisible until it is moving.
+
+`node tools/balance-test.mjs [runs] [rooms]` is the odd one out: it makes no
+art. It plays the real simulation with a bot and prints the health economy room
+by room, which is where the drop rates above come from.
 
 ## How the room is drawn
 
