@@ -55,6 +55,22 @@ Damage is tiered against a 10 HP player: a bat's touch is tiny (1), a goblin's i
 moderate (2, and its arrows hit as hard as its claws) and a skeleton's is heavy
 (3).
 
+## Run structure
+
+A run has a beginning and an end. Hit 0 HP and the dungeon keeps you: the room
+freezes on the killing frame, then a card in the splash screen's style reports
+the room reached, gold carried, kills made and time survived, and offers the
+door again.
+
+Levels are the only power curve in 0.4. Every level adds 1 max HP — granted on
+the spot, so a level landed mid-fight is a rescue as well as a reward — and
+every third level the sword hits one harder (level 3, 6, 9 …). Enemy health
+creeps up one per three rooms, so the two curves are deliberately matched.
+
+The deepest room reached is kept in `localStorage` under
+`dungeon-survivor.best-room` and printed above the start button. Storage is
+treated as optional: private modes and blocked storage simply have no record.
+
 Intentionally excluded: merchants, treasure rooms, bosses, elites, procedural
 generation and inferred collision.
 
@@ -69,6 +85,7 @@ js/input.js       keyboard + touch, one move vector and an attack flag
 js/game.js        state, room loop, player, enemies, pickups, sound events
 js/render.js      canvas drawing: composed room, props, entities, effects
 js/hud.js         the only module that touches HUD ids
+js/progress.js    the best-room record, stored defensively in localStorage
 js/main.js        boot and the fixed-timestep loop
 tools/            dependency-free art and audio generators
 assets/           art and audio

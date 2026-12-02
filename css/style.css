@@ -275,7 +275,7 @@ body {
   pointer-events: none;
 }
 
-#start {
+#start, #again {
   min-width: 214px;
   min-height: 50px;
   padding: 0 18px;
@@ -291,13 +291,115 @@ body {
   touch-action: manipulation;
 }
 
-#start:active {
+#start:active, #again:active {
   transform: translateY(3px);
 }
 
-#start:focus-visible {
+#start:focus-visible, #again:focus-visible {
   outline: 2px solid var(--teal-bright);
   outline-offset: 4px;
+}
+
+#again { width: 100%; }
+
+/* Best run, floating just above the start button. */
+#best {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(13% + 72px);
+  margin: 0;
+  text-align: center;
+  font-size: 8px;
+  letter-spacing: 2px;
+  color: var(--teal-bright);
+  text-shadow: 0 2px 4px #000, 0 0 14px #000;
+  transition: opacity 0.3s ease;
+}
+
+#best.is-hidden { opacity: 0; }
+
+/* Run over. Same splash as the title, so dying sends you back to the door you
+   came in through rather than to a different screen. */
+#over {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 26px 20px;
+  background-color: var(--ink);
+  background-image: url('../assets/splash/splash-screen.png');
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+
+#over.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.card {
+  width: 100%;
+  padding: 18px 16px 16px;
+  background: #061316f2;
+  border: 2px solid var(--edge);
+  box-shadow: 0 0 0 2px var(--ink-deep), 0 14px 30px #000c;
+  text-align: center;
+}
+
+.card .eyebrow {
+  margin: 0;
+  font-size: 7px;
+  letter-spacing: 2px;
+  color: #7f9c97;
+}
+
+.card h2 {
+  margin: 7px 0 15px;
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 4px;
+  color: var(--red);
+  text-shadow: 0 2px 0 #2a0808, 0 0 20px #c9515966;
+}
+
+.run-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 0 0 13px;
+}
+
+.run-stats div {
+  padding: 7px 6px;
+  background: #0b2225;
+  border: 1px solid var(--stone);
+}
+
+.run-stats dt {
+  font-size: 7px;
+  letter-spacing: 1.4px;
+  color: #6f9b95;
+}
+
+.run-stats dd {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--cream);
+}
+
+#over-best {
+  margin: 0 0 13px;
+  font-size: 8px;
+  letter-spacing: 1.6px;
+  color: var(--gold);
+  min-height: 9px;
 }
 
 /* Boot overlay */

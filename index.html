@@ -50,8 +50,24 @@
     </footer>
 
     <div id="title">
+      <p id="best" class="is-hidden"></p>
       <button id="start" type="button">ENTER THE DUNGEON</button>
     </div>
+
+    <section id="over" aria-label="Run over">
+      <div class="card">
+        <p class="eyebrow">THE DUNGEON KEEPS YOU</p>
+        <h2>YOU DIED</h2>
+        <dl class="run-stats">
+          <div><dt>ROOM</dt><dd id="over-room">1</dd></div>
+          <div><dt>GOLD</dt><dd id="over-gold">0</dd></div>
+          <div><dt>KILLS</dt><dd id="over-kills">0</dd></div>
+          <div><dt>TIME</dt><dd id="over-time">0:00</dd></div>
+        </dl>
+        <p id="over-best"></p>
+        <button id="again" type="button">DESCEND AGAIN</button>
+      </div>
+    </section>
 
     <p id="hint">WASD / ARROWS TO MOVE &middot; SPACE TO SWING</p>
     <p id="build"></p>

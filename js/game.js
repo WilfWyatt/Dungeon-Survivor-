@@ -11,6 +11,15 @@ function facingIndex(dx, dy) {
   return dy < 0 ? DIRECTION.up : DIRECTION.down;
 }
 
+// Canvas rotation for each facing. Only used when a swing has no target to aim
+// at, so a swing at empty air still follows the way the hero is looking.
+const FACING_ANGLE = {
+  [DIRECTION.down]: Math.PI / 2,
+  [DIRECTION.up]: -Math.PI / 2,
+  [DIRECTION.right]: 0,
+  [DIRECTION.left]: Math.PI,
+};
+
 // Room geometry, shared with the renderer.
 export const ROOM = {
   wallTop: 138,
@@ -22,6 +31,7 @@ export const ROOM = {
 const PLAYER = {
   speed: 150,
   maxHp: 10,
+  damage: 1,
   attackCooldown: 0.32,
   attackDuration: 0.16,
   attackReach: 58,
@@ -170,10 +180,13 @@ function waveTotal() {
 
 export const game = {
   started: false,
+  over: false,
+  summary: null,
   room: 1,
   wave: 1,
   waveBreak: 0,
   gold: 0,
+  kills: 0,
   xp: 0,
   level: 1,
   cleared: false,
@@ -189,9 +202,11 @@ export const game = {
     y: SPAWN.y,
     hp: PLAYER.maxHp,
     maxHp: PLAYER.maxHp,
+    damage: PLAYER.damage,
     dir: DIRECTION.down,
     moving: false,
     swing: 0,
+    swingAngle: FACING_ANGLE[DIRECTION.down],
     cooldown: 0,
     hurt: 0,
   },
@@ -257,21 +272,28 @@ export function startRoom() {
 
 export function resetRun() {
   game.started = true;
+  game.over = false;
+  game.summary = null;
   game.room = 1;
   game.gold = 0;
+  game.kills = 0;
   game.xp = 0;
   game.level = 1;
   game.time = 0;
   game.transition = null;
   game.events = [];
-  game.player.hp = game.player.maxHp;
+  game.player.maxHp = PLAYER.maxHp;
+  game.player.damage = PLAYER.damage;
+  game.player.hp = PLAYER.maxHp;
   game.player.hurt = 0;
+  game.player.swingAngle = FACING_ANGLE[DIRECTION.down];
   startRoom();
   showToast('Clear the room');
 }
 
 export function updateGame(dt, input) {
-  if (!game.started) return;
+  // A finished run freezes on the frame that killed the hero.
+  if (!game.started || game.over) return;
 
   game.time += dt;
   game.toastTimer = Math.max(0, game.toastTimer - dt);
@@ -305,7 +327,9 @@ function updatePlayer(dt, input) {
   player.x += x * PLAYER.speed * dt;
   player.y += y * PLAYER.speed * dt;
   player.moving = Math.hypot(x, y) > 0.15;
-  if (player.moving) player.dir = facingIndex(x, y);
+  // While the blade is out the body keeps facing what it struck, so a swing
+  // taken at a run does not snap back to the travel direction mid-arc.
+  if (player.moving && player.swing <= 0) player.dir = facingIndex(x, y);
 
   const top = game.cleared ? DOOR.openTop : BOUNDS.top;
   player.x = clamp(player.x, BOUNDS.left, BOUNDS.right);
@@ -329,9 +353,22 @@ function swing() {
       target = enemy;
     }
   }
+
+  // The arc and the facing follow whatever this swing is actually for, rather
+  // than the direction of travel, so a strike on a foe beside or behind the
+  // hero reads as a strike instead of a swipe into empty ground.
+  if (target) {
+    const aimX = target.x - player.x;
+    const aimY = target.y - player.y;
+    player.swingAngle = Math.atan2(aimY, aimX);
+    player.dir = facingIndex(aimX, aimY);
+  } else {
+    player.swingAngle = FACING_ANGLE[player.dir];
+  }
+
   if (!target) return;
 
-  target.hp -= 1;
+  target.hp -= player.damage;
   target.hurt = 0.12;
   spawnSpark(target.x, target.y);
   game.events.push('hit');
@@ -353,13 +390,28 @@ function killEnemy(enemy) {
     life: 0,
   });
 
+  game.kills += 1;
   game.xp += 1;
   while (game.xp >= XP_PER_LEVEL * game.level) {
     game.xp -= XP_PER_LEVEL * game.level;
-    game.level += 1;
-    game.events.push('level');
-    showToast(`Level ${game.level}`);
+    levelUp();
   }
+}
+
+// The only power curve in 0.4. Every level adds a heart, and every third level
+// the sword hits one harder. The health is granted on the spot, so a level land
+// mid-fight is a rescue as much as a reward.
+function levelUp() {
+  const player = game.player;
+  game.level += 1;
+  player.maxHp += 1;
+  player.hp = Math.min(player.maxHp, player.hp + 1);
+
+  const stronger = game.level % 3 === 0;
+  if (stronger) player.damage += 1;
+
+  game.events.push('level');
+  showToast(stronger ? `Level ${game.level} - +1 HP, +1 sword` : `Level ${game.level} - +1 HP`);
 }
 
 function updateEnemies(dt) {
@@ -591,18 +643,34 @@ function updateArrows(dt) {
 
 function damagePlayer(amount) {
   const player = game.player;
-  if (player.hurt > 0) return;
+  if (player.hurt > 0 || game.over) return;
 
-  player.hp -= amount;
+  player.hp = Math.max(0, player.hp - amount);
   player.hurt = PLAYER.hurtTime;
-  game.events.push('hurt');
-  if (player.hp > 0) return;
 
-  player.hp = player.maxHp;
-  player.x = SPAWN.x;
-  player.y = SPAWN.y;
-  game.gold = Math.max(0, game.gold - 1);
-  showToast('Knocked out - keep going');
+  if (player.hp > 0) {
+    game.events.push('hurt');
+    return;
+  }
+
+  endRun();
+}
+
+// The run ends here. The summary is a snapshot so the card can be drawn after
+// the simulation has already frozen.
+function endRun() {
+  const player = game.player;
+  player.hp = 0;
+  player.swing = 0;
+  game.over = true;
+  game.summary = {
+    room: game.room,
+    gold: game.gold,
+    kills: game.kills,
+    time: game.time,
+    level: game.level,
+  };
+  game.events.push('death');
 }
 
 function updatePickups(dt) {

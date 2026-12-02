@@ -8,7 +8,7 @@ const previous = {};
 
 // Bump this when shipping. It lives in the JS on purpose: if a browser serves a
 // stale module, the old stamp shows up on screen and the cache is obvious.
-const BUILD = 'r16';
+const BUILD = 'r17';
 
 export function initHud() {
   els.hpFill = document.getElementById('hp-fill');
@@ -22,6 +22,14 @@ export function initHud() {
   els.boot = document.getElementById('boot');
   els.sound = document.getElementById('sound');
   els.build = document.getElementById('build');
+  els.best = document.getElementById('best');
+  els.over = document.getElementById('over');
+  els.overRoom = document.getElementById('over-room');
+  els.overGold = document.getElementById('over-gold');
+  els.overKills = document.getElementById('over-kills');
+  els.overTime = document.getElementById('over-time');
+  els.overBest = document.getElementById('over-best');
+  els.again = document.getElementById('again');
 
   if (els.build) els.build.textContent = `BUILD ${BUILD}`;
 }
@@ -64,6 +72,42 @@ export function syncHud(game) {
 
 export function hideBootOverlay() {
   els.boot.classList.add('is-hidden');
+}
+
+function formatTime(seconds) {
+  const total = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(total / 60);
+  const rest = total % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+// The death card. `best` is the record *including* this run, so the card can say
+// "BEST ROOM 4" on the run that set it.
+export function showRunOver(summary, best) {
+  els.overRoom.textContent = String(summary.room);
+  els.overGold.textContent = String(summary.gold);
+  els.overKills.textContent = String(summary.kills);
+  els.overTime.textContent = formatTime(summary.time);
+  els.overBest.textContent = best > 0 ? `BEST ROOM ${best}` : '';
+  els.over.classList.add('is-visible');
+  // The card is modal and covers the controls, so hand the keyboard the only
+  // way out of it.
+  els.again.focus();
+}
+
+export function hideRunOver() {
+  els.over.classList.remove('is-visible');
+}
+
+// The record line on the title screen stays out of the way until there is one.
+export function showBestRoom(best) {
+  if (best > 0) {
+    els.best.textContent = `BEST ROOM ${best}`;
+    els.best.classList.remove('is-hidden');
+    return;
+  }
+  els.best.textContent = '';
+  els.best.classList.add('is-hidden');
 }
 
 export function showBootError(message) {

@@ -1,7 +1,7 @@
 // Canvas only. Reads the state, never writes to it.
 
 import { images } from './assets.js';
-import { DIRECTION, DOOR, PLAYER, ROOM, VIEW } from './game.js';
+import { DOOR, PLAYER, ROOM, VIEW } from './game.js';
 
 const SPRITE = 32;
 const TILE = 32;
@@ -345,15 +345,17 @@ function drawPlayer(ctx, game) {
 
 // The swing arc is drawn rather than blitted: the recovered art set has no
 // slash frame, and an arc keeps the reach readable at any facing.
+//
+// `swingAngle` is the bearing to the foe the swing was aimed at, captured when
+// the blade left the scabbard. The sweep is added on top of it, so the slash
+// travels across the target instead of always across the screen's right side.
 function drawSwing(ctx, player) {
   const progress = 1 - player.swing / PLAYER.attackDuration;
-  const angle = -0.9 + progress * 1.8;
-  const flip = player.dir === DIRECTION.left ? -1 : 1;
+  const sweep = -0.9 + progress * 1.8;
 
   ctx.save();
   ctx.translate(player.x, player.y - 4);
-  ctx.scale(flip, 1);
-  ctx.rotate(angle);
+  ctx.rotate(player.swingAngle + sweep);
   ctx.lineCap = 'round';
 
   ctx.globalAlpha = 0.9 - progress * 0.45;
