@@ -1,14 +1,14 @@
 // The HUD is real DOM. This module is the only place that reads ids.
 
 import { isAudioRunning } from './audio.js';
-import { XP_PER_LEVEL } from './game.js';
+import { WAVES, XP_PER_LEVEL } from './game.js';
 
 const els = {};
 const previous = {};
 
 // Bump this when shipping. It lives in the JS on purpose: if a browser serves a
 // stale module, the old stamp shows up on screen and the cache is obvious.
-const BUILD = 'r12';
+const BUILD = 'r13';
 
 export function initHud() {
   els.hpFill = document.getElementById('hp-fill');
@@ -17,6 +17,7 @@ export function initHud() {
   els.level = document.getElementById('level');
   els.gold = document.getElementById('gold');
   els.room = document.getElementById('room');
+  els.wave = document.getElementById('wave');
   els.toast = document.getElementById('toast');
   els.boot = document.getElementById('boot');
   els.sound = document.getElementById('sound');
@@ -52,6 +53,7 @@ export function syncHud(game) {
   width(els.xpFill, 'xpWidth', Math.min(100, (game.xp / (XP_PER_LEVEL * game.level)) * 100));
   text(els.gold, 'gold', String(game.gold));
   text(els.room, 'room', String(game.room));
+  text(els.wave, 'wave', `${game.wave}/${WAVES.length}`);
 
   toggle(els.toast, 'toastVisible', game.toastTimer > 0);
   if (game.toastTimer > 0) text(els.toast, 'toast', game.toast);

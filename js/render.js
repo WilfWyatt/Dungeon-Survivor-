@@ -219,16 +219,17 @@ function drawShadow(ctx, x, y, size) {
   ctx.restore();
 }
 
-function drawSprite(ctx, image, column, row, x, y, size = SPRITE, alpha = 1) {
+function drawSprite(ctx, image, column, row, x, y, size = SPRITE, alpha = 1, scale = 1) {
   drawShadow(ctx, x, y, size);
 
+  const drawn = Math.round(size * scale);
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(
     image,
     column * SPRITE, row * SPRITE, SPRITE, SPRITE,
-    Math.round(x - size / 2), Math.round(y - size / 2), size, size,
+    Math.round(x - drawn / 2), Math.round(y - drawn / 2), drawn, drawn,
   );
   ctx.restore();
 }
@@ -239,7 +240,12 @@ function drawEnemies(ctx, game) {
   for (const enemy of game.enemies) {
     const sprite = ENEMY_SPRITES[enemy.kind] || ENEMY_SPRITES.bat;
     const direction = sprite.directional ? enemy.dir : 0;
-    drawSprite(ctx, images[sprite.image], direction * 4 + walkFrame, sprite.row, enemy.x, enemy.y);
+    // A bat swells a little through its windup and dive, so the lunge is telegraphed.
+    const scale = enemy.state === 'windup' ? 1.14 : enemy.state === 'dive' ? 1.07 : 1;
+    drawSprite(
+      ctx, images[sprite.image], direction * 4 + walkFrame, sprite.row,
+      enemy.x, enemy.y, SPRITE, 1, scale,
+    );
 
     if (enemy.hurt > 0) {
       ctx.save();

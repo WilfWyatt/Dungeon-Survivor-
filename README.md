@@ -25,9 +25,31 @@ Move → fight → kill → physically collect gold → clear the room → the d
 open and light spills through → walk through the north exit → fade to the next
 room.
 
-Rooms one and two are goblins and bats. Skeletons join from the second room —
-slow, armoured, and worth two gold instead of one — and every third room adds
-1 HP to everything, so difficulty changes shape before it changes numbers.
+Each room is three waves, and the door only opens once the third is down:
+
+| Wave | Bats | Goblins | Skeletons |
+| --- | --- | --- | --- |
+| 1 | 3 | 2 | 0 |
+| 2 | 3 | 3 | 1 |
+| 3 | 4 | 3 | 3 |
+
+There is a short pause between waves so an empty room registers before the next
+group walks in. Skeletons are worth two gold instead of one, and every third
+room adds 1 HP to everything.
+
+Each kind fights in its own way:
+
+- **Bats** outrun the player, circle just outside sword reach, hover for a beat
+  and then dive. The dive and the recovery after it are the windows to hit them.
+- **Goblins** walk a ring around the walls and shoot from there. They are slower
+  than the player, so closing them down is the player's job.
+- **Skeletons** will not take single combat — alone, one gives ground and only
+  creeps back in when the player pulls well away. Two or more advance together
+  as a block.
+
+Damage is tiered against a 10 HP player: a bat's touch is tiny (1), a goblin's is
+moderate (2, and its arrows hit as hard as its claws) and a skeleton's is heavy
+(3).
 
 Intentionally excluded: merchants, treasure rooms, bosses, elites, procedural
 generation and inferred collision.

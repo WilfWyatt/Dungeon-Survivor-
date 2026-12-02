@@ -21,7 +21,7 @@ export const ROOM = {
 
 const PLAYER = {
   speed: 150,
-  maxHp: 5,
+  maxHp: 10,
   attackCooldown: 0.32,
   attackDuration: 0.16,
   attackReach: 58,
@@ -36,36 +36,120 @@ const DOOR = { x: 180, halfWidth: 26, enterY: 150, openTop: 128, hold: 0.15, ope
 
 const TRANSITION = { fadeOut: 0.3, total: 0.62 };
 
+// Each kind fights its own way. The player has 10 hp so the three touch
+// values read as tiny (bat), moderate (goblin) and heavy (skeleton).
 const ENEMY = {
-  goblin: { hp: 2, speed: 46, keepDistance: 118, fireRange: 210, fireCooldown: 1.7 },
-  bat: { hp: 1, speed: 58, touchRange: 26, touchCooldown: 0.9 },
-  skeleton: { hp: 3, speed: 42, touchRange: 30, touchCooldown: 1.2 },
+  // Bats outrun the player, circle just out of sword reach, then commit to a
+  // dive. The dive and the recovery after it are the only windows to hit them.
+  bat: {
+    hp: 1,
+    speed: 122,
+    orbitRadius: 110,
+    kiteTime: 1.1,
+    windupTime: 0.28,
+    diveSpeed: 262,
+    diveTime: 0.55,
+    recoverSpeed: 155,
+    recoverTime: 0.7,
+    touchRange: 24,
+    touchCooldown: 0.9,
+    touch: 1,
+  },
+  // Goblins walk the outside of the room and shoot from there. Slower than the
+  // player, so closing them down is always the player's job.
+  goblin: {
+    hp: 2,
+    speed: 104,
+    orbitSpeed: 0.45,
+    panicRange: 92,
+    fireRange: 250,
+    fireCooldown: 1.6,
+    touchRange: 26,
+    touchCooldown: 1.1,
+    touch: 2,
+  },
+  // A lone skeleton will not take a fight. Two or more close in together, and
+  // a skeleton's blade is the heaviest hit in the room.
+  skeleton: {
+    hp: 3,
+    speed: 92,
+    holdRange: 150,
+    touchRange: 30,
+    touchCooldown: 1,
+    touch: 3,
+  },
 };
 
-const ARROW = { speed: 200, radius: 11, damage: 1, life: 2.4 };
+const ARROW = { speed: 200, radius: 11, damage: 2, life: 2.4 };
+
+// Where goblins walk their ring, and where waves come in.
+const ROOM_CENTRE = { x: VIEW.width / 2, y: (ROOM.floorTop + ROOM.floorBottom) / 2 };
+const GOBLIN_RING = { x: 146, y: 186 };
 
 const XP_PER_LEVEL = 5;
 
-const ROOM_SPAWNS = [
-  { kind: 'goblin', x: 112, y: 205 },
-  { kind: 'goblin', x: 246, y: 250 },
-  { kind: 'bat', x: 180, y: 165 },
-  { kind: 'bat', x: 270, y: 365 },
-  { kind: 'bat', x: 92, y: 365 },
+// Three waves per room. Each wave brings in more of everything, and a room is
+// only clear once the third group is down.
+const WAVES = [
+  { bat: 3, goblin: 2, skeleton: 0 },
+  { bat: 3, goblin: 3, skeleton: 1 },
+  { bat: 4, goblin: 3, skeleton: 3 },
 ];
 
-// Skeletons start joining from the second room, so difficulty changes shape
-// rather than just numbers.
-function roomSpawns() {
-  const spawns = ROOM_SPAWNS.slice();
-  if (game.room >= 2) spawns.push({ kind: 'skeleton', x: 180, y: 300 });
-  if (game.room >= 3) spawns.push({ kind: 'skeleton', x: 296, y: 210 });
-  return spawns;
+const WAVE_ORDER = ['bat', 'goblin', 'skeleton'];
+
+// A beat between waves, so an empty room registers before the next group walks
+// in rather than one wave flowing straight into the next.
+const WAVE_DELAY = 1.1;
+
+// Entry points, spread across the room and clear of the player's corner.
+const SPAWN_POINTS = [
+  { x: 180, y: 168 },
+  { x: 78, y: 190 },
+  { x: 282, y: 190 },
+  { x: 40, y: 268 },
+  { x: 320, y: 268 },
+  { x: 112, y: 236 },
+  { x: 248, y: 236 },
+  { x: 180, y: 292 },
+  { x: 62, y: 344 },
+  { x: 298, y: 344 },
+  { x: 180, y: 330 },
+  { x: 100, y: 420 },
+  { x: 260, y: 420 },
+];
+
+function spawnWave() {
+  const table = WAVES[Math.min(game.wave, WAVES.length) - 1];
+  const points = SPAWN_POINTS.slice();
+
+  // Shuffle so the same entries are not always the same enemy.
+  for (let i = points.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const swap = points[i];
+    points[i] = points[j];
+    points[j] = swap;
+  }
+
+  let index = 0;
+  for (const kind of WAVE_ORDER) {
+    for (let n = 0; n < table[kind]; n += 1) {
+      const point = points[index % points.length];
+      index += 1;
+      game.enemies.push(spawnEnemy({ kind, x: point.x, y: point.y }));
+    }
+  }
+}
+
+function waveTotal() {
+  return WAVES.length;
 }
 
 export const game = {
   started: false,
   room: 1,
+  wave: 1,
+  waveBreak: 0,
   gold: 0,
   xp: 0,
   level: 1,
@@ -111,6 +195,7 @@ function enemyHealth(kind) {
 
 function spawnEnemy(spec) {
   const hp = enemyHealth(spec.kind);
+  const config = ENEMY[spec.kind];
   return {
     kind: spec.kind,
     x: spec.x,
@@ -119,7 +204,13 @@ function spawnEnemy(spec) {
     maxHp: hp,
     hurt: 0,
     cooldown: 0,
-    phase: Math.random() * Math.PI * 2,
+    state: 'kite',
+    // Bats stagger their first dive so a wave does not dive as one block.
+    stateTime: (config.kiteTime || 0) * (0.4 + Math.random() * 0.9),
+    orbit: Math.random() * Math.PI * 2,
+    orbitSign: Math.random() < 0.5 ? -1 : 1,
+    aimX: 0,
+    aimY: 0,
     dir: DIRECTION.down,
   };
 }
@@ -128,14 +219,17 @@ export function startRoom() {
   game.cleared = false;
   game.doorTimer = 0;
   game.doorOpen = 0;
+  game.wave = 1;
+  game.waveBreak = 0;
   game.player.x = SPAWN.x;
   game.player.y = SPAWN.y;
   game.player.swing = 0;
   game.player.cooldown = 0;
-  game.enemies = roomSpawns().map(spawnEnemy);
+  game.enemies = [];
   game.pickups = [];
   game.arrows = [];
   game.sparks = [];
+  spawnWave();
 }
 
 export function resetRun() {
@@ -274,15 +368,44 @@ function updateEnemies(dt) {
   separateEnemies();
 }
 
+// Shared by every kind: only one touch lands per cooldown, and how hard it hits
+// comes from that kind's own config.
+function touchAttack(enemy, distance) {
+  const config = ENEMY[enemy.kind];
+  if (distance >= config.touchRange || enemy.cooldown > 0) return;
+  enemy.cooldown = config.touchCooldown;
+  damagePlayer(config.touch);
+}
+
 function moveGoblin(enemy, unitX, unitY, distance, dt) {
   const config = ENEMY.goblin;
-  let step = 0;
-  // Hold a firing line: close the gap, or back off when the player rushes.
-  if (distance > config.keepDistance + 26) step = config.speed;
-  else if (distance < config.keepDistance - 26) step = -config.speed * 0.7;
 
-  enemy.x += unitX * step * dt;
-  enemy.y += unitY * step * dt;
+  // Station on a ring by the walls and walk that ring, so a goblin is always
+  // skirting the outside of the room instead of standing in the open.
+  enemy.orbit += config.orbitSpeed * enemy.orbitSign * dt;
+  const stationX = ROOM_CENTRE.x + Math.cos(enemy.orbit) * GOBLIN_RING.x;
+  const stationY = ROOM_CENTRE.y + Math.sin(enemy.orbit) * GOBLIN_RING.y;
+
+  let vx = stationX - enemy.x;
+  let vy = stationY - enemy.y;
+
+  // Player on top of it: break for the wall rather than trade blows.
+  const panicking = distance < config.panicRange;
+  if (panicking) {
+    vx = -unitX;
+    vy = -unitY;
+  }
+
+  const length = Math.hypot(vx, vy) || 1;
+  // At the station there is nothing to walk to, but a panic still has to be a
+  // full-speed break rather than a crawl.
+  const travel = panicking ? config.speed * dt : Math.min(config.speed * dt, length);
+  enemy.x += (vx / length) * travel;
+  enemy.y += (vy / length) * travel;
+
+  // A goblin this close claws before it shoots: firing first would put the bow
+  // on cooldown and swallow the touch entirely.
+  touchAttack(enemy, distance);
 
   if (distance < config.fireRange && enemy.cooldown <= 0) {
     enemy.cooldown = config.fireCooldown;
@@ -296,33 +419,113 @@ function moveGoblin(enemy, unitX, unitY, distance, dt) {
   }
 }
 
+function livingSkeletons() {
+  let count = 0;
+  for (const enemy of game.enemies) if (enemy.kind === 'skeleton') count += 1;
+  return count;
+}
+
 function moveSkeleton(enemy, unitX, unitY, distance, dt) {
   const config = ENEMY.skeleton;
-  if (distance > config.touchRange) {
-    enemy.x += unitX * config.speed * dt;
-    enemy.y += unitY * config.speed * dt;
+
+  if (livingSkeletons() < 2) {
+    // Alone it will not take single combat: it holds off and gives ground, and
+    // only creeps back in when the player pulls well away.
+    let step = 0;
+    if (distance < config.holdRange) step = -config.speed;
+    else if (distance > config.holdRange + 60) step = config.speed * 0.5;
+
+    enemy.x += unitX * step * dt;
+    enemy.y += unitY * step * dt;
+    touchAttack(enemy, distance);
+    return;
   }
-  if (distance < config.touchRange && enemy.cooldown <= 0) {
-    enemy.cooldown = config.touchCooldown;
-    damagePlayer(1);
+
+  // Two or more: advance as a block, steering toward the player but keeping
+  // glued to the rest of the pack so they arrive together.
+  let packX = 0;
+  let packY = 0;
+  let count = 0;
+  for (const other of game.enemies) {
+    if (other === enemy || other.kind !== 'skeleton') continue;
+    packX += other.x;
+    packY += other.y;
+    count += 1;
   }
+
+  let vx = unitX;
+  let vy = unitY;
+  if (count > 0) {
+    const toPackX = packX / count - enemy.x;
+    const toPackY = packY / count - enemy.y;
+    const length = Math.hypot(toPackX, toPackY) || 1;
+    vx = unitX * 0.72 + (toPackX / length) * 0.28;
+    vy = unitY * 0.72 + (toPackY / length) * 0.28;
+    const normalise = Math.hypot(vx, vy) || 1;
+    vx /= normalise;
+    vy /= normalise;
+  }
+
+  enemy.x += vx * config.speed * dt;
+  enemy.y += vy * config.speed * dt;
+  touchAttack(enemy, distance);
 }
 
 function moveBat(enemy, unitX, unitY, distance, dt) {
   const config = ENEMY.bat;
-  const phase = game.time * 4 + enemy.phase;
-  const sway = 0.45;
-  const vx = unitX + Math.cos(phase) * sway;
-  const vy = unitY + Math.sin(phase * 1.24) * sway;
-  const length = Math.hypot(vx, vy) || 1;
+  enemy.stateTime -= dt;
 
-  enemy.x += (vx / length) * config.speed * dt;
-  enemy.y += (vy / length) * config.speed * dt;
+  if (enemy.state === 'dive') {
+    // A committed straight lunge, faster than the player can walk.
+    enemy.x += enemy.aimX * config.diveSpeed * dt;
+    enemy.y += enemy.aimY * config.diveSpeed * dt;
 
-  if (distance < config.touchRange && enemy.cooldown <= 0) {
-    enemy.cooldown = config.touchCooldown;
-    damagePlayer(1);
+    if (enemy.stateTime <= 0) {
+      enemy.state = 'recover';
+      enemy.stateTime = config.recoverTime;
+      // Peel away instead of hovering in bite range.
+      enemy.aimX = -unitX;
+      enemy.aimY = -unitY;
+    }
+  } else if (enemy.state === 'recover') {
+    enemy.x += enemy.aimX * config.recoverSpeed * dt;
+    enemy.y += enemy.aimY * config.recoverSpeed * dt;
+
+    if (enemy.stateTime <= 0) {
+      enemy.state = 'kite';
+      enemy.stateTime = config.kiteTime * (0.6 + Math.random() * 0.8);
+    }
+  } else if (enemy.state === 'windup') {
+    // Hover for a beat so the dive reads as a telegraph, not a sucker punch.
+    enemy.x -= unitX * config.speed * 0.4 * dt;
+    enemy.y -= unitY * config.speed * 0.4 * dt;
+
+    if (enemy.stateTime <= 0) {
+      enemy.state = 'dive';
+      enemy.stateTime = config.diveTime;
+      enemy.aimX = unitX;
+      enemy.aimY = unitY;
+    }
+  } else {
+    // Kite: circle the player just outside sword reach.
+    enemy.orbit += (config.speed / config.orbitRadius) * enemy.orbitSign * dt;
+    const stationX = game.player.x + Math.cos(enemy.orbit) * config.orbitRadius;
+    const stationY = game.player.y + Math.sin(enemy.orbit) * config.orbitRadius;
+
+    const length = Math.hypot(stationX - enemy.x, stationY - enemy.y);
+    if (length > 1) {
+      const travel = Math.min(config.speed * dt, length);
+      enemy.x += ((stationX - enemy.x) / length) * travel;
+      enemy.y += ((stationY - enemy.y) / length) * travel;
+    }
+
+    if (enemy.stateTime <= 0) {
+      enemy.state = 'windup';
+      enemy.stateTime = config.windupTime;
+    }
   }
+
+  touchAttack(enemy, distance);
 }
 
 function separateEnemies() {
@@ -413,11 +616,27 @@ function updateRoom(dt) {
   const player = game.player;
 
   if (!game.cleared) {
-    if (game.enemies.length === 0) {
+    if (game.enemies.length > 0) {
+      game.waveBreak = 0;
+      return;
+    }
+
+    // The last wave clears the room; the earlier ones follow a pause so the
+    // player can reposition before the next group walks in.
+    if (game.wave >= waveTotal()) {
       game.cleared = true;
       game.doorTimer = 0;
       game.events.push('clear');
       showToast('Room clear - exit open');
+      return;
+    }
+
+    game.waveBreak += dt;
+    if (game.waveBreak >= WAVE_DELAY) {
+      game.wave += 1;
+      game.waveBreak = 0;
+      spawnWave();
+      showToast(`Wave ${game.wave} of ${waveTotal()}`);
     }
     return;
   }
@@ -449,4 +668,4 @@ function updateTransition(dt) {
   if (transition.time >= TRANSITION.total) game.transition = null;
 }
 
-export { BOUNDS, DOOR, PLAYER, SPAWN, XP_PER_LEVEL };
+export { BOUNDS, DOOR, PLAYER, SPAWN, WAVES, XP_PER_LEVEL };
