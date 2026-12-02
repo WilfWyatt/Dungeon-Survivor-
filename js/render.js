@@ -20,9 +20,9 @@ const ENEMY_SPRITES = {
   skeleton: { image: 'skeleton', row: 1, directional: true },
 };
 
-// A slice of the corridor art centred on one lit passage. Fitting the whole
-// source image into the 44px opening would show its middle, which is a banner.
-const CORRIDOR_CROP = { x: 28, y: 15, width: 58, height: 124 };
+// The corridor art is drawn at exactly the size of the opening, so the whole
+// image is the crop and the passage cannot land off-centre.
+const CORRIDOR_CROP = { x: 0, y: 0, width: 58, height: 124 };
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -178,36 +178,62 @@ function drawDoor(ctx, game) {
   ctx.restore();
 }
 
+// The door is drawn in code, so it has to match the painted room: dark timber,
+// an ink seam between the planks, iron bands with studs and a gold ring.
 function drawDoorLeaf(ctx, x, y, width, height, side) {
-  const grain = ctx.createLinearGradient(x, 0, x + width, 0);
-  grain.addColorStop(0, '#4a3524');
-  grain.addColorStop(0.5, '#3a2a1c');
-  grain.addColorStop(1, '#241a11');
-  ctx.fillStyle = grain;
+  ctx.fillStyle = '#2d2016';
   ctx.fillRect(x, y, width, height);
 
-  // Plank seams.
-  ctx.strokeStyle = 'rgba(12, 8, 5, 0.55)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let px = x + 7; px < x + width; px += 7) {
-    ctx.moveTo(px, y);
-    ctx.lineTo(px, y + height);
+  // Planks: ink seam, then the lit edge of the next board.
+  for (let px = x + 6; px < x + width; px += 6) {
+    ctx.fillStyle = 'rgba(10, 7, 4, 0.85)';
+    ctx.fillRect(px, y, 1, height);
+    ctx.fillStyle = 'rgba(124, 90, 56, 0.35)';
+    ctx.fillRect(px + 1, y, 1, height);
   }
-  ctx.stroke();
 
-  // Iron bands.
-  ctx.fillStyle = '#5a6a70';
-  ctx.fillRect(x, y + 16, width, 5);
-  ctx.fillRect(x, y + height - 24, width, 5);
+  // Iron bands: lit along the top, inked underneath, with studs.
+  for (const bandY of [y + 14, y + height - 26]) {
+    ctx.fillStyle = '#3d4a56';
+    ctx.fillRect(x, bandY, width, 6);
+    ctx.fillStyle = '#8a9aa0';
+    ctx.fillRect(x, bandY, width, 1);
+    ctx.fillStyle = 'rgba(8, 6, 10, 0.9)';
+    ctx.fillRect(x, bandY + 6, width, 1);
+    ctx.fillStyle = '#c9d3da';
+    for (let sx = x + 4; sx < x + width; sx += 8) ctx.fillRect(sx, bandY + 2, 1, 2);
+  }
 
-  // Ring handle on the meeting edge.
-  const ringX = side > 0 ? x + width - 6 : x + 6;
-  ctx.strokeStyle = '#8a9aa0';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(ringX, y + height * 0.5, 3.5, 0, Math.PI * 2);
-  ctx.stroke();
+  // Ink the jamb edge so the leaf reads as a slab rather than a brown panel.
+  ctx.fillStyle = 'rgba(10, 7, 4, 0.9)';
+  ctx.fillRect(side > 0 ? x + width - 1 : x, y, 1, height);
+
+  const midY = y + height * 0.5;
+
+  if (side > 0) {
+    // Gold ring on the leaf that opens first, inked so it holds against the
+    // timber. Only one: two rings facing each other read as a pair of eyes.
+    const ringX = x + width - 5;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(10, 7, 4, 0.9)';
+    ctx.beginPath();
+    ctx.arc(ringX, midY, 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#e2b256';
+    ctx.beginPath();
+    ctx.arc(ringX, midY, 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    // Iron escutcheon with a keyhole on the other leaf.
+    const kx = x + 6;
+    ctx.fillStyle = 'rgba(10, 7, 4, 0.9)';
+    ctx.fillRect(kx - 2, midY - 5, 8, 11);
+    ctx.fillStyle = '#8a9aa0';
+    ctx.fillRect(kx - 1, midY - 4, 6, 9);
+    ctx.fillStyle = 'rgba(8, 6, 10, 0.9)';
+    ctx.fillRect(kx + 1, midY - 2, 2, 5);
+  }
 }
 
 function drawShadow(ctx, x, y, size) {
