@@ -2,11 +2,15 @@
 // hit-and-run bot and reports, per room: damage taken, flasks and hearts
 // dropped, health actually recovered, and how deep runs get.
 //
-//   node tools/balance-test.mjs [runs] [maxRooms]
+//   node tools/balance-test.mjs [runs] [maxRooms] [sweep]
 //
 // The bot is deliberately simple: step to the sword's reach, give ground while
 // the blade is busy, slip dives and arrows. It clears slower than a person, so
 // treat its damage as the upper end of what a room costs.
+//
+// Pass "sweep" as the third argument to make it collect every pickup on the
+// floor before taking the door, which is the ceiling on what the drops are
+// worth (and the floor the health economy is actually balanced against).
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const RUNS = Number(process.argv[2] ?? 40);
 const MAX_ROOMS = Number(process.argv[3] ?? 8);
+const SWEEP = process.argv[4] === 'sweep';
 const DT = 1 / 60;
 const MAX_ROOM_TIME = 180;
 const REACH = 57;
@@ -54,7 +59,25 @@ function botInput() {
   let mx = 0;
   let my = 0;
 
-  if (game.cleared || !target) {
+  // A cleared room: pick the floor clean first, then take the door. Health at
+  // full is left alone (walking over it does nothing), so it is not targeted.
+  let loot = null;
+  if (game.cleared && SWEEP) {
+    let closest = Infinity;
+    for (const item of game.pickups) {
+      if (item.kind !== 'gold' && player.hp >= player.maxHp) continue;
+      const distance = Math.hypot(item.x - player.x, item.y - player.y);
+      if (distance < closest) {
+        closest = distance;
+        loot = item;
+      }
+    }
+  }
+
+  if (loot) {
+    mx = loot.x - player.x;
+    my = loot.y - player.y;
+  } else if (game.cleared || !target) {
     mx = 180 - player.x;
     my = 136 - player.y;
   } else {
