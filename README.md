@@ -25,7 +25,7 @@ Move → fight → kill → physically collect gold → clear the room → the d
 open and light spills through → walk through the north exit → fade to the next
 room.
 
-Each room is three waves, and the door only opens once the third is down:
+A fighting room is three waves, and the door only opens once the third is down:
 
 | Wave | Bats | Goblins | Skeletons |
 | --- | --- | --- | --- |
@@ -40,6 +40,9 @@ not balloon.
 There is a short pause between waves so an empty room registers before the next
 group walks in. Skeletons are worth two gold instead of one, and every third
 room adds 1 HP to everything.
+
+Not every room is a fight: every fourth one is the merchant's, and arrives with
+nothing to clear and the door already open (see below).
 
 Each kind fights in its own way:
 
@@ -75,6 +78,34 @@ every third room on the floor; once overheal and flasks abandoned at the exit
 are counted, that is a bit over a third of the damage taken, so drops buy a
 room but not a floor.
 
+## The merchant
+
+Every fourth room is a stall rather than a fight. The room arrives already clear
+and the exit already open, so a visit is optional: walk on and you keep the gold.
+A hooded shopkeeper stands at a counter twice their height, and three upgrades
+sit on pads beside it. Stand on a pad and swing to buy — the same button the
+sword uses, and the swing reads as reaching for the thing. The pad's name and
+price are drawn over everything on the floor, so standing on one never hides
+what it does or what it costs. The price goes gold when the purse covers it,
+grey when it does not.
+
+| Item | Effect | Price |
+| --- | --- | --- |
+| Boots | +15 walk speed | 25 |
+| Plates | +2 max HP, granted on the spot | 40 |
+| Whetstone | +1 sword damage, permanent | 55 |
+
+Those prices are set against measured earnings, not guessed. Gold is 1 per bat or
+goblin and 2 per skeleton, so room one puts 24 coins on the floor and later rooms
+put a little more. `tools/balance-test.mjs` played twenty runs with the same bot
+the health economy is tuned against, and it reached the first stall carrying
+about 70 gold. So the two cheap upgrades together are one visit's savings, the
+whetstone alone is one visit, and the whole shelf is two visits. Every visit
+restocks, so the sword can be honed again on the next pass.
+
+The three upgrades deliberately sit on the axes a level does not: damage, max HP
+and speed, against the level-up's own +1 HP and every-third-level +1 sword.
+
 ## Run structure
 
 A run has a beginning and an end. Hit 0 HP and the dungeon keeps you: the room
@@ -82,17 +113,19 @@ freezes on the killing frame, then a card in the splash screen's style reports
 the room reached, gold carried, kills made and time survived, and offers the
 door again.
 
-Levels are the only power curve in 0.4. Every level adds 1 max HP — granted on
-the spot, so a level landed mid-fight is a rescue as well as a reward — and
-every third level the sword hits one harder (level 3, 6, 9 …). Enemy health
-creeps up one per three rooms, so the two curves are deliberately matched.
+Levels are the run's steady power curve and the merchant is the other one: what
+the stall sells is bought with gold, so it grows as the player chooses rather
+than with time. Every level adds 1 max HP — granted on the spot, so a level
+landed mid-fight is a rescue as well as a reward — and every third level the
+sword hits one harder (level 3, 6, 9 …). Enemy health creeps up one per three
+rooms, so the curves are deliberately matched.
 
 The deepest room reached is kept in `localStorage` under
 `dungeon-survivor.best-room` and printed above the start button. Storage is
 treated as optional: private modes and blocked storage simply have no record.
 
-Intentionally excluded: merchants, treasure rooms, bosses, elites, procedural
-generation and inferred collision.
+Intentionally excluded: treasure rooms, bosses, elites, procedural generation and
+inferred collision.
 
 ## Layout
 
@@ -125,6 +158,7 @@ is why the knight, the bat, the barrel and the wall are cut from the same stone.
 | `make-enemy-sheets.mjs` | bat, goblin and skeleton, in the same layout |
 | `make-room-art.mjs` | floor tiles, the three top walls, the bottom wall, the corridor |
 | `make-prop-art.mjs` | props, gold, the flask, the heart, the goblin arrow and the hit spark |
+| `make-merchant-art.mjs` | the merchant's counter, in three tiling sections, and the trader |
 | `make-title-art.mjs` | the start screen and both icons |
 | `make-audio.mjs` | the seamless dungeon ambience bed |
 

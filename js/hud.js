@@ -8,7 +8,7 @@ const previous = {};
 
 // Bump this when shipping. It lives in the JS on purpose: if a browser serves a
 // stale module, the old stamp shows up on screen and the cache is obvious.
-const BUILD = 'r19';
+const BUILD = 'r20';
 
 export function initHud() {
   els.hpFill = document.getElementById('hp-fill');
@@ -61,7 +61,8 @@ export function syncHud(game) {
   width(els.xpFill, 'xpWidth', Math.min(100, (game.xp / (XP_PER_LEVEL * game.level)) * 100));
   text(els.gold, 'gold', String(game.gold));
   text(els.room, 'room', String(game.room));
-  text(els.wave, 'wave', `${game.wave}/${WAVES.length}`);
+  // A merchant room has no waves to count.
+  text(els.wave, 'wave', game.shop.length > 0 ? '-' : `${game.wave}/${WAVES.length}`);
 
   toggle(els.toast, 'toastVisible', game.toastTimer > 0);
   if (game.toastTimer > 0) text(els.toast, 'toast', game.toast);

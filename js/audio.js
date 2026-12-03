@@ -16,6 +16,7 @@ const FILES = {
   door: 'assets/audio/world/door_open.wav',
   close: 'assets/audio/world/door_close.wav',
   level: 'assets/audio/UI/level_up.wav',
+  buy: 'assets/audio/UI/ui_confirm.wav',
   death: 'assets/audio/UI/game_over.wav',
   wave: 'assets/audio/UI/wave_warning.wav',
   step: 'assets/audio/world/footstep_stone.wav',

@@ -52,12 +52,14 @@ export function drawFrame(ctx, game) {
   drawSconces(ctx, game);
   drawBottomWall(ctx);
   drawFloorShade(ctx);
+  drawShop(ctx, game);
   drawProps(ctx, game);
   drawCorpses(ctx, game);
   drawDoor(ctx, game);
   drawPickups(ctx, game);
   drawEnemies(ctx, game);
   drawPlayer(ctx, game);
+  drawShopLabels(ctx, game);
   drawArrows(ctx, game);
   drawSparks(ctx, game);
   ctx.restore();
@@ -68,6 +70,136 @@ export function drawFrame(ctx, game) {
 
 // A kill leaves a body behind for half a second: the buckled frame, then the
 // settled heap, fading out before the floor has to be clear again.
+// --- merchant ------------------------------------------------------------
+
+// The stall is three 48x64 sections that tile into one counter, drawn from the
+// same kit as the room and the cast. It is twice the trader's height on purpose:
+// a stall no taller than the shopkeeper it shelters reads as a bench. It sits on
+// the left because the exit is the middle of the top wall, and the walk to it
+// should stay clear.
+const SHOP_STALL = { x: 24, y: 252, section: 48, height: 64 };
+const SHOP_STALL_KEYS = ['stallLeft', 'stallCentre', 'stallRight'];
+const SHOP_STALL_WIDTH = SHOP_STALL.section * SHOP_STALL_KEYS.length;
+
+// The last row the counter art paints. Everything in the room stands on a line,
+// so the trader and both shadows use the counter's own.
+const SHOP_BASE = SHOP_STALL.y + 60;
+
+// The trader's own 32px cell, beside the counter and on the same line.
+const SHOP_MERCHANT = { x: 184 };
+const SHOP_TRADER = 32;
+
+const SHOP_ART = {
+  whetstone: { image: 'weaponDrop', glow: '#ffd86a' },
+  plates: { image: 'armourDrop', glow: '#9fc4e8' },
+  boots: { image: 'boots', glow: '#b6e8a0' },
+};
+
+const SHOP_LABEL = {
+  whetstone: '+1 SWORD',
+  plates: '+2 HP',
+  boots: '+15 SPEED',
+};
+
+function drawShop(ctx, game) {
+  if (game.shop.length === 0) return;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+
+  // One footprint under the whole counter, centred on the line the art ends on.
+  // A shadow drawn below that line is what makes a sprite look like it floats.
+  drawFootprint(ctx, SHOP_STALL.x + SHOP_STALL_WIDTH / 2, SHOP_BASE, SHOP_STALL_WIDTH / 2 - 4, 6);
+
+  for (let i = 0; i < SHOP_STALL_KEYS.length; i += 1) {
+    const x = SHOP_STALL.x + i * SHOP_STALL.section;
+    ctx.drawImage(images[SHOP_STALL_KEYS[i]], x, SHOP_STALL.y, SHOP_STALL.section, SHOP_STALL.height);
+  }
+
+  // The trader stands on the counter's baseline, so the two share one floor.
+  drawFootprint(ctx, SHOP_MERCHANT.x, SHOP_BASE, 12, 4);
+  ctx.drawImage(images.merchant, 0, 0, SHOP_TRADER, SHOP_TRADER, SHOP_MERCHANT.x - SHOP_TRADER / 2, SHOP_BASE - 31, SHOP_TRADER, SHOP_TRADER);
+
+  // The one instruction the room needs, under the counter.
+  ctx.fillStyle = 'rgba(226, 178, 86, 0.8)';
+  ctx.font = '700 8px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('SWING AT AN ITEM TO BUY', SHOP_STALL.x + SHOP_STALL_WIDTH / 2, SHOP_BASE + 16);
+  ctx.restore();
+
+  for (const item of game.shop) drawShopItem(ctx, game, item);
+}
+
+// Each pad is a mat and the upgrade's own icon. The name and the price are drawn
+// after the player (drawShopLabels), so standing on a pad cannot hide the two
+// things the room is actually asking about.
+function drawShopItem(ctx, game, item) {
+  const art = SHOP_ART[item.id];
+  const affordable = !item.sold && game.gold >= item.price;
+  const pulse = (Math.sin(game.time * 2.2 + item.y) + 1) / 2;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.textAlign = 'center';
+
+  ctx.globalAlpha = item.sold ? 0.18 : 0.5;
+  ctx.fillStyle = '#1a1014';
+  ctx.beginPath();
+  ctx.ellipse(item.x, item.y + 2, 18, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  if (!item.sold) {
+    // The icon sits on the mat rather than floating above it: a pad is a place
+    // something is laid out, not a pickup mid-bob.
+    ctx.globalAlpha = affordable ? 0.28 + pulse * 0.16 : 0.1;
+    ctx.fillStyle = art.glow;
+    ctx.beginPath();
+    ctx.arc(item.x, item.y - 10, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = affordable ? 1 : 0.62;
+    ctx.drawImage(images[art.image], item.x - 13, item.y - 24, 26, 26);
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.restore();
+}
+
+// The labels ride on top of everything on the floor. A pad is where the player
+// stands to buy, so the mat and its icon are always partly covered; the name and
+// the price never should be. The ink halo holds them against boots, cloak and
+// the glow behind the icon alike. The price goes gold when the purse covers it
+// and grey when it does not, so the choice is readable without opening anything.
+function drawShopLabels(ctx, game) {
+  if (game.shop.length === 0) return;
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(4, 10, 12, 0.92)';
+  ctx.lineWidth = 3;
+
+  for (const item of game.shop) {
+    const affordable = !item.sold && game.gold >= item.price;
+    const name = item.sold ? 'SOLD' : SHOP_LABEL[item.id];
+
+    ctx.font = '700 8px ui-monospace, monospace';
+    ctx.strokeText(name, item.x, item.y - 28);
+    ctx.fillStyle = item.sold ? 'rgba(140, 152, 154, 0.75)' : 'rgba(220, 232, 228, 0.96)';
+    ctx.fillText(name, item.x, item.y - 28);
+
+    if (item.sold) continue;
+
+    ctx.font = '700 9px ui-monospace, monospace';
+    ctx.strokeText(`${item.price}g`, item.x, item.y + 16);
+    ctx.fillStyle = affordable ? '#ffd86a' : 'rgba(162, 174, 176, 0.88)';
+    ctx.fillText(`${item.price}g`, item.x, item.y + 16);
+  }
+
+  ctx.restore();
+}
+
 function drawCorpses(ctx, game) {
   for (const corpse of game.corpses) {
     const sprite = ENEMY_SPRITES[corpse.kind] || ENEMY_SPRITES.bat;
@@ -314,6 +446,22 @@ function drawDoorLeaf(ctx, x, y, width, height, side) {
     ctx.fillStyle = 'rgba(8, 6, 10, 0.9)';
     ctx.fillRect(kx + 1, midY - 2, 2, 5);
   }
+}
+
+// A contact shadow: two stacked ellipses centred on the line an object's art
+// ends on, the wider one fainter. It has to overlap the base of the shape - a
+// shadow that sits clear below the art reads as a gap, and the object floats.
+function drawFootprint(ctx, x, base, rx, ry) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  ctx.beginPath();
+  ctx.ellipse(x, base - 1, rx * 1.16, ry * 1.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.beginPath();
+  ctx.ellipse(x, base - 2, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawShadow(ctx, x, y, size) {

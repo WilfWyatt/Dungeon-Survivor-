@@ -24,6 +24,13 @@ const MANIFEST = {
   heart: 'assets/loot/heart.png',
   arrow: 'assets/projectiles/goblin-arrow.png',
   hit: 'assets/effects/hit-spark.png',
+  merchant: 'assets/merchant-room/merchant.png',
+  stallLeft: 'assets/merchant-room/merchant-stall-left.png',
+  stallCentre: 'assets/merchant-room/merchant-stall-centre.png',
+  stallRight: 'assets/merchant-room/merchant-stall-right.png',
+  weaponDrop: 'assets/loot/weapon-drop.png',
+  armourDrop: 'assets/loot/armour-drop.png',
+  boots: 'assets/armour/boots.png',
 };
 
 export const images = {};

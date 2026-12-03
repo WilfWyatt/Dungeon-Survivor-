@@ -157,14 +157,47 @@ function dropPoint(x, y, [minRadius, maxRadius]) {
   return best;
 }
 
+// The merchant. Every fourth room is a stall instead of a fight: nothing to
+// clear, the exit already open, and three fixed upgrades to spend the run's gold
+// on. Prices are set against measured earnings rather than guessed - see the
+// note under SHOP_ITEMS.
+export const SHOP_EVERY = 4;
+
+// Gold on the floor is 1 per bat or goblin and 2 per skeleton. Measured with
+// tools/balance-test.mjs, a room puts about 24-30 coins down and a player who
+// walks over most of them reaches the first stall with roughly 70 in hand. So:
+// the two cheap upgrades together are one visit's savings, the sword alone is
+// one visit, and the whole shelf costs two visits. Buying is always a choice
+// between breadth (health and speed) and the one thing that compounds (damage).
+const SHOP_ITEMS = [
+  { id: 'boots', price: 25 },
+  { id: 'plates', price: 40 },
+  { id: 'whetstone', price: 55 },
+];
+
+// A column of pads beside the counter, clear of the walk to the exit and of the
+// trader standing at the stall's baseline.
+const SHOP_SLOTS = [
+  { x: 250, y: 288 },
+  { x: 250, y: 372 },
+  { x: 250, y: 456 },
+];
+
+// Standing on a pad and swinging is how you buy: no new input, and the swing
+// already reads as reaching for the thing.
+const SHOP_REACH = 30;
+const SHOP_REFUSAL = 1.2;
+
 // Where goblins walk their ring, and where waves come in.
 const ROOM_CENTRE = { x: VIEW.width / 2, y: (ROOM.floorTop + ROOM.floorBottom) / 2 };
 const GOBLIN_RING = { x: 146, y: 186 };
 
 const XP_PER_LEVEL = 5;
 
-// Three waves per room. Each wave brings in more of everything, and a room is
-// only clear once the third group is down.
+// Three waves in a fighting room. Every fourth room is the merchant's instead
+// and never spawns a wave, so this table is only ever read on a fight. Each wave
+// brings in more of everything, and a room is only clear once the third group is
+// down.
 const WAVES = [
   { bat: 3, goblin: 2, skeleton: 0 },
   { bat: 3, goblin: 3, skeleton: 1 },
@@ -264,12 +297,14 @@ export const game = {
   doorOpen: 0,
   transition: null,
   events: [],
+  shop: [],
   player: {
     x: SPAWN.x,
     y: SPAWN.y,
     hp: PLAYER.maxHp,
     maxHp: PLAYER.maxHp,
     damage: PLAYER.damage,
+    speed: PLAYER.speed,
     dir: DIRECTION.down,
     moving: false,
     swing: 0,
@@ -338,9 +373,36 @@ export function startRoom() {
   game.arrows = [];
   game.sparks = [];
   game.corpses = [];
+  game.shop = [];
   game.hitstop = 0;
   game.shake = 0;
+
+  // Every fourth room is the merchant instead of a fight. There is nothing to
+  // clear here, so the exit is open from the moment the player walks in.
+  if (isShopRoom()) {
+    buildShop();
+    game.cleared = true;
+    return;
+  }
+
   spawnWave();
+}
+
+function isShopRoom() {
+  return game.room % SHOP_EVERY === 0;
+}
+
+function buildShop() {
+  game.shop = SHOP_ITEMS.map((item, index) => ({
+    id: item.id,
+    price: item.price,
+    x: SHOP_SLOTS[index].x,
+    y: SHOP_SLOTS[index].y,
+    sold: false,
+    // Absolute time of the last refusal, so standing on something unaffordable
+    // is not a toast machine gun.
+    hint: 0,
+  }));
 }
 
 export function resetRun() {
@@ -360,6 +422,7 @@ export function resetRun() {
   game.corpses = [];
   game.player.maxHp = PLAYER.maxHp;
   game.player.damage = PLAYER.damage;
+  game.player.speed = PLAYER.speed;
   game.player.hp = PLAYER.maxHp;
   game.player.hurt = 0;
   game.player.swingAngle = FACING_ANGLE[DIRECTION.down];
@@ -410,8 +473,8 @@ function updatePlayer(dt, input) {
     y /= length;
   }
 
-  player.x += x * PLAYER.speed * dt;
-  player.y += y * PLAYER.speed * dt;
+  player.x += x * player.speed * dt;
+  player.y += y * player.speed * dt;
   player.moving = Math.hypot(x, y) > 0.15;
   // While the blade is out the body keeps facing what it struck, so a swing
   // taken at a run does not snap back to the travel direction mid-arc.
@@ -421,7 +484,64 @@ function updatePlayer(dt, input) {
   player.x = clamp(player.x, BOUNDS.left, BOUNDS.right);
   player.y = clamp(player.y, top, BOUNDS.bottom);
 
-  if (input.attack && player.cooldown <= 0) swing();
+  // In a shop room the swing is a purchase rather than a strike.
+  if (input.attack && player.cooldown <= 0 && !buyAtHand()) swing();
+}
+
+// Buying: stand on a pad and swing. The first unsold pad within reach is the
+// one on offer, and there is never more than one, since the pads are 56px apart.
+function buyAtHand() {
+  const player = game.player;
+  let near = null;
+
+  for (const item of game.shop) {
+    if (item.sold) continue;
+    if (Math.hypot(item.x - player.x, item.y - player.y) <= SHOP_REACH) {
+      near = item;
+      break;
+    }
+  }
+
+  if (!near) return false;
+
+  if (game.gold < near.price) {
+    if (game.time >= near.hint) {
+      showToast(`Need ${near.price - game.gold} more gold`);
+      near.hint = game.time + SHOP_REFUSAL;
+    }
+    return true;
+  }
+
+  game.gold -= near.price;
+  near.sold = true;
+  applyUpgrade(near.id);
+  game.events.push('buy');
+  return true;
+}
+
+// The three upgrades sit on the axes a level does not touch twice over: damage
+// compounds with the sword every room, max HP is the rescue, speed is feel. A
+// purchase and a level never quietly do the same thing.
+function applyUpgrade(id) {
+  const player = game.player;
+
+  if (id === 'whetstone') {
+    player.damage += 1;
+    showToast('Sword honed - +1 damage');
+    return;
+  }
+
+  if (id === 'plates') {
+    player.maxHp += 2;
+    player.hp = Math.min(player.maxHp, player.hp + 2);
+    showToast('Plates fitted - +2 max HP');
+    return;
+  }
+
+  if (id === 'boots') {
+    player.speed += 15;
+    showToast('Boots - faster feet');
+  }
 }
 
 function swing() {
@@ -515,9 +635,10 @@ function killEnemy(enemy) {
   }
 }
 
-// The only power curve in 0.4. Every level adds a heart, and every third level
-// the sword hits one harder. The health is granted on the spot, so a level land
-// mid-fight is a rescue as much as a reward.
+// Levels are the run's steady power curve; the merchant (see SHOP_ITEMS) is the
+// other one, and that one is paid for in gold. Every level adds a heart, and
+// every third level the sword hits one harder. The health is granted on the
+// spot, so a level landing mid-fight is a rescue as much as a reward.
 function levelUp() {
   const player = game.player;
   game.level += 1;
