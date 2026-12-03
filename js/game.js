@@ -124,6 +124,39 @@ const POTION_HEAL = 2;
 const DROP = { potion: 0.16, heart: 0.02 };
 const DROP_WEIGHT = { bat: 0.75, goblin: 1, skeleton: 1.5 };
 
+// Drops land near the body, not under it, and never on top of each other. Coins
+// scatter a few pixels; a flask or heart is thrown clear of the coin from the
+// same kill, so the health pickup always has floor of its own. Both are nudged
+// away from anything already lying there.
+const DROP_SCATTER = { gold: [3, 9], health: [18, 24] };
+const DROP_SPACING = 16;
+
+function dropPoint(x, y, [minRadius, maxRadius]) {
+  let best = { x, y };
+  let bestGap = -1;
+
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const radius = minRadius + Math.random() * (maxRadius - minRadius);
+    const spot = {
+      x: clamp(x + Math.cos(angle) * radius, BOUNDS.left + 8, BOUNDS.right - 8),
+      y: clamp(y + Math.sin(angle) * radius, BOUNDS.top + 8, BOUNDS.bottom - 8),
+    };
+
+    let gap = Infinity;
+    for (const other of game.pickups) {
+      gap = Math.min(gap, Math.hypot(other.x - spot.x, other.y - spot.y));
+    }
+    if (gap > bestGap) {
+      bestGap = gap;
+      best = spot;
+    }
+    if (gap >= DROP_SPACING) break;
+  }
+
+  return best;
+}
+
 // Where goblins walk their ring, and where waves come in.
 const ROOM_CENTRE = { x: VIEW.width / 2, y: (ROOM.floorTop + ROOM.floorBottom) / 2 };
 const GOBLIN_RING = { x: 146, y: 186 };
@@ -452,10 +485,11 @@ function killEnemy(enemy) {
   // is already out of the list, so clears, targeting and separation ignore it.
   game.corpses.push({ kind: enemy.kind, x: enemy.x, y: enemy.y, dir: enemy.dir, time: 0 });
 
+  const goldSpot = dropPoint(enemy.x, enemy.y, DROP_SCATTER.gold);
   game.pickups.push({
     kind: 'gold',
-    x: enemy.x,
-    y: enemy.y,
+    x: goldSpot.x,
+    y: goldSpot.y,
     value: enemy.kind === 'skeleton' ? 2 : 1,
     bob: Math.random() * Math.PI * 2,
     life: 0,
@@ -466,9 +500,11 @@ function killEnemy(enemy) {
   const roll = Math.random();
   const heart = DROP.heart * weight;
   if (roll < heart) {
-    game.pickups.push({ kind: 'heart', x: enemy.x, y: enemy.y, value: 0, bob: Math.random() * Math.PI * 2, life: 0 });
+    const spot = dropPoint(goldSpot.x, goldSpot.y, DROP_SCATTER.health);
+    game.pickups.push({ kind: 'heart', x: spot.x, y: spot.y, value: 0, bob: Math.random() * Math.PI * 2, life: 0 });
   } else if (roll < heart + DROP.potion * weight) {
-    game.pickups.push({ kind: 'potion', x: enemy.x, y: enemy.y, value: 0, bob: Math.random() * Math.PI * 2, life: 0 });
+    const spot = dropPoint(goldSpot.x, goldSpot.y, DROP_SCATTER.health);
+    game.pickups.push({ kind: 'potion', x: spot.x, y: spot.y, value: 0, bob: Math.random() * Math.PI * 2, life: 0 });
   }
 
   game.kills += 1;

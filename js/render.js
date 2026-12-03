@@ -408,27 +408,65 @@ function drawSwing(ctx, player) {
   ctx.restore();
 }
 
-// Every pickup is a 32px file drawn at 16px with a coloured halo behind it, so
-// a flask reads as healing at a glance rather than as another coin.
+// Every pickup is a 32px file with a coloured halo behind it, so a flask reads
+// as healing at a glance rather than as another coin. Sizes live in PICKUP_DRAW.
 const PICKUP_ART = {
   gold: { image: 'gold', glow: '#ffd86a' },
   potion: { image: 'potion', glow: '#ff8a72' },
   heart: { image: 'heart', glow: '#ff5d5d' },
 };
 
+// Coins are drawn first and health on top of them, so a flask that lands in a
+// pile is still the thing you see. Health also gets a bigger sprite, a shadowed
+// plinth and its own pulse, which separates it from a coin at a glance.
+const PICKUP_ORDER = { gold: 0, potion: 1, heart: 2 };
+const PICKUP_DRAW = { gold: { size: 16, glow: 6 }, potion: { size: 20, glow: 8 }, heart: { size: 20, glow: 9 } };
+
 function drawPickups(ctx, game) {
-  for (const item of game.pickups) {
+  const items = [...game.pickups].sort((a, b) => (PICKUP_ORDER[a.kind] || 0) - (PICKUP_ORDER[b.kind] || 0));
+
+  for (const item of items) {
     const art = PICKUP_ART[item.kind] || PICKUP_ART.gold;
+    const draw = PICKUP_DRAW[item.kind] || PICKUP_DRAW.gold;
     const lift = Math.sin(item.bob) * 2;
-    const glow = 0.35 + (Math.sin(item.bob * 1.6) + 1) * 0.15;
+    const pulse = (Math.sin(item.bob * 1.6) + 1) / 2;
+    const health = item.kind !== 'gold';
+
+    if (health) {
+      // A dark seat on the floor, then the glow, so the pickup sits on the
+      // stone instead of blending into whatever it was dropped over.
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = '#04100f';
+      ctx.beginPath();
+      ctx.ellipse(item.x, item.y - 1, 9, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = 0.3 + pulse * 0.15;
+      ctx.strokeStyle = art.glow;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y - 1, 10 + pulse * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.save();
-    ctx.globalAlpha = glow;
+    ctx.globalAlpha = health ? 0.5 + pulse * 0.25 : 0.35 + pulse * 0.15;
     ctx.fillStyle = art.glow;
     ctx.beginPath();
-    ctx.arc(item.x, item.y - 8 + lift, 6, 0, Math.PI * 2);
+    ctx.arc(item.x, item.y - draw.size / 2 + lift, draw.glow, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    ctx.drawImage(images[art.image], Math.round(item.x - 8), Math.round(item.y - 16 + lift), 16, 16);
+
+    ctx.drawImage(
+      images[art.image],
+      Math.round(item.x - draw.size / 2),
+      Math.round(item.y - draw.size + lift),
+      draw.size, draw.size,
+    );
   }
 }
 
